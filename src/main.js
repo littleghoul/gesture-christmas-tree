@@ -27,6 +27,11 @@ const webcamPanel = document.getElementById('webcam-panel');
 const webcamVideo = document.getElementById('webcam-video');
 const skeletonCanvas = document.getElementById('skeleton-canvas');
 const detectedGestureEl = document.getElementById('detected-gesture');
+const modelLoader = document.getElementById('model-loader');
+const loaderStage = document.getElementById('loader-stage');
+const loaderPercent = document.getElementById('loader-percent');
+const loaderFill = document.getElementById('loader-fill');
+const loaderDetail = document.getElementById('loader-detail');
 const gestureChips = Array.from(document.querySelectorAll('.gesture-chip'));
 
 const sound = new SoundEngine();
@@ -121,6 +126,21 @@ const tracker = new HandGestureTracker({
   },
   onTelemetry(label) {
     detectedGestureEl.textContent = label;
+  },
+  onProgress({ visible, percent, stage, detail }) {
+    if (!visible) {
+      modelLoader.classList.add('hidden');
+      return;
+    }
+    modelLoader.classList.remove('hidden');
+    if (typeof percent === 'number') {
+      const clamped = Math.max(0, Math.min(100, percent));
+      loaderPercent.textContent = `${clamped}%`;
+      loaderFill.style.width = `${clamped}%`;
+      modelLoader.setAttribute('aria-valuenow', String(clamped));
+    }
+    if (stage) loaderStage.textContent = stage;
+    if (detail) loaderDetail.textContent = detail;
   },
   onHandMove(normX, normY) {
     scene.setHandOrbit(normX, normY);

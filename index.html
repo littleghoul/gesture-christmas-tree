@@ -87,6 +87,18 @@
         <span id="toast-text">拖拽旋转视角 · 开启摄像头体验隔空控树</span>
       </div>
 
+      <!-- Real-Time Model Loading Progress Card -->
+      <div id="model-loader" class="model-loader hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="loader-row">
+          <span id="loader-stage" class="loader-stage">正在准备手势识别引擎…</span>
+          <span id="loader-percent" class="loader-percent">0%</span>
+        </div>
+        <div class="loader-track">
+          <div id="loader-fill" class="loader-fill"></div>
+        </div>
+        <div id="loader-detail" class="loader-detail">首次加载后将自动缓存在手机浏览器中</div>
+      </div>
+
       <!-- Focused Photo Caption Bar -->
       <div id="focus-hint" class="focus-hint hidden">
         <span id="focus-title">冬日记忆</span>

@@ -19,7 +19,7 @@ function isMobileBrowser() {
 }
 
 export class HandGestureTracker {
-  constructor({ videoEl, canvasEl, onGesture, onHandMove, onHandLost, onStatus, onTelemetry }) {
+  constructor({ videoEl, canvasEl, onGesture, onHandMove, onHandLost, onStatus, onTelemetry, onProgress }) {
     this.videoEl = videoEl;
     this.canvasEl = canvasEl;
     this.ctx = canvasEl.getContext('2d');
@@ -28,6 +28,7 @@ export class HandGestureTracker {
     this.onHandLost = onHandLost;
     this.onStatus = onStatus;
     this.onTelemetry = onTelemetry;
+    this.onProgress = onProgress;
 
     this.landmarker = null;
     this.activeDelegate = null;
@@ -49,10 +50,98 @@ export class HandGestureTracker {
     this.handPresent = false;
   }
 
+  async _fetchWithProgress(url, onChunk) {
+    const res = await fetch(url);
+    if (!res.ok) {
+      throw new Error(`资源下载失败 (${res.status}): ${url}`);
+    }
+    const contentLength = Number(res.headers.get('content-length') || 0);
+    if (!res.body || !res.body.getReader) {
+      const buf = new Uint8Array(await res.arrayBuffer());
+      onChunk?.(buf.byteLength, buf.byteLength);
+      return buf;
+    }
+
+    const reader = res.body.getReader();
+    const chunks = [];
+    let loaded = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loaded += value.byteLength;
+      onChunk?.(loaded, contentLength);
+    }
+
+    const combined = new Uint8Array(loaded);
+    let offset = 0;
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return combined;
+  }
+
   async _createLandmarker(forceCpu = false) {
     const baseUrl = new URL('./', document.baseURI).href;
     const wasmPath = `${baseUrl}mediapipe/wasm`;
     const modelPath = `${baseUrl}mediapipe/hand_landmarker.task`;
+
+    // Stage 1 (5% -> 58%): Pre-fetch WASM engine into browser cache with real byte progress
+    this.onProgress?.({
+      visible: true,
+      percent: 6,
+      stage: '1/3 下载手势识别引擎 (WASM)',
+      detail: '连接服务器中…',
+    });
+
+    try {
+      await this._fetchWithProgress(`${wasmPath}/vision_wasm_internal.wasm`, (loaded, total) => {
+        const estTotal = total || 14936533;
+        const frac = Math.min(loaded / estTotal, 1);
+        const pct = Math.round(6 + frac * 52);
+        const mbLoaded = (loaded / 1048576).toFixed(1);
+        const mbTotal = (estTotal / 1048576).toFixed(1);
+        this.onProgress?.({
+          visible: true,
+          percent: pct,
+          stage: '1/3 下载手势识别引擎 (WASM)',
+          detail: `${mbLoaded} / ${mbTotal} MB`,
+        });
+      });
+    } catch {
+      // Fallback cleanly if pre-fetch is interrupted; FilesetResolver will still fetch
+    }
+
+    // Stage 2 (58% -> 90%): Download hand_landmarker.task directly into memory buffer (no double fetch!)
+    this.onProgress?.({
+      visible: true,
+      percent: 58,
+      stage: '2/3 下载五指识别模型',
+      detail: '0.0 / 7.5 MB',
+    });
+
+    const modelBuffer = await this._fetchWithProgress(modelPath, (loaded, total) => {
+      const estTotal = total || 7819105;
+      const frac = Math.min(loaded / estTotal, 1);
+      const pct = Math.round(58 + frac * 32);
+      const mbLoaded = (loaded / 1048576).toFixed(1);
+      const mbTotal = (estTotal / 1048576).toFixed(1);
+      this.onProgress?.({
+        visible: true,
+        percent: pct,
+        stage: '2/3 下载五指识别模型',
+        detail: `${mbLoaded} / ${mbTotal} MB`,
+      });
+    });
+
+    // Stage 3 (90% -> 100%): Compile WASM & initialize HandLandmarker
+    this.onProgress?.({
+      visible: true,
+      percent: 93,
+      stage: '3/3 初始化手势推理引擎…',
+      detail: '正在唤醒五指骨架追踪',
+    });
 
     const vision = await FilesetResolver.forVisionTasks(wasmPath);
 
@@ -66,7 +155,7 @@ export class HandGestureTracker {
       try {
         const instance = await HandLandmarker.createFromOptions(vision, {
           baseOptions: {
-            modelAssetPath: modelPath,
+            modelAssetBuffer: modelBuffer,
             delegate,
           },
           runningMode: 'VIDEO',
@@ -76,11 +165,19 @@ export class HandGestureTracker {
           minTrackingConfidence: 0.38,
         });
         this.activeDelegate = delegate;
+        this.onProgress?.({
+          visible: true,
+          percent: 100,
+          stage: '手势引擎已就绪',
+          detail: `推理模式: ${delegate} · 请伸出手掌`,
+        });
+        setTimeout(() => this.onProgress?.({ visible: false }), 650);
         return instance;
       } catch (err) {
         lastErr = err;
       }
     }
+    this.onProgress?.({ visible: false });
     throw lastErr || new Error('无法初始化手势模型');
   }
 
@@ -141,6 +238,7 @@ export class HandGestureTracker {
       this.onTelemetry?.('READY · 举起单手');
       this._loop();
     } catch (err) {
+      this.onProgress?.({ visible: false });
       this.stop();
       const message =
         err?.name === 'NotAllowedError'
