@@ -135,36 +135,19 @@ function createHeroOpeningGiftBox() {
   bodyRib2.position.y = h * 0.41;
   root.add(bodyRib2);
 
-  // Glowing golden light core & upward beam cone inside the gift box
-  const innerCoreMat = new THREE.MeshBasicMaterial({
-    color: 0xfff0b8,
-    transparent: true,
-    opacity: 0,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const innerCore = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.86, d * 0.86), innerCoreMat);
-  innerCore.rotation.x = -Math.PI / 2;
-  innerCore.position.y = h * 0.83;
-  root.add(innerCore);
-
-  const beamGeom = new THREE.ConeGeometry(2.1, 4.6, 24, 1, true);
-  beamGeom.translate(0, 2.3, 0);
-  const beamMat = new THREE.MeshBasicMaterial({
-    color: 0xffdf8c,
-    transparent: true,
-    opacity: 0,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const lightBeam = new THREE.Mesh(beamGeom, beamMat);
-  lightBeam.position.y = h * 0.72;
-  lightBeam.rotation.x = Math.PI; // inverted cone widening upward? No, flip Y:
-  lightBeam.rotation.x = 0;
-  lightBeam.scale.set(1, -1, 1);
-  lightBeam.position.y = h * 0.78 + 4.6;
-  root.add(lightBeam);
+  // Subtle dark velvet recessed top interior (no harsh white glare!)
+  const interior = new THREE.Mesh(
+    new THREE.PlaneGeometry(w * 0.9, d * 0.9),
+    new THREE.MeshStandardMaterial({
+      color: 0x3b0812,
+      emissive: 0x6b3a08,
+      emissiveIntensity: 0.35,
+      roughness: 0.7,
+    })
+  );
+  interior.rotation.x = -Math.PI / 2;
+  interior.position.y = h * 0.825;
+  root.add(interior);
 
   // Hinged lid pivot at the back edge (-d/2) so it flips open toward the back!
   const lidPivot = new THREE.Group();
@@ -197,11 +180,11 @@ function createHeroOpeningGiftBox() {
 
   root.add(lidPivot);
 
-  const boxLight = new THREE.PointLight(0xffd778, 0, 16, 1.5);
-  boxLight.position.set(0, h * 1.15, 0);
+  const boxLight = new THREE.PointLight(0xffd780, 0, 10, 1.8);
+  boxLight.position.set(0, h * 1.05, 0);
   root.add(boxLight);
 
-  root.userData = { lidPivot, innerCoreMat, beamMat, boxLight };
+  root.userData = { lidPivot, boxLight };
   root.visible = false;
   return root;
 }
@@ -815,6 +798,137 @@ export class ChristmasPropsSystem {
 
     this.eruptionGroup = new THREE.Group();
     this.scene.add(this.eruptionGroup);
+
+    // 1,800-particle luxury swirling starlight magic fountain emerging from the open gift box!
+    const pCount = 1800;
+    const positions = new Float32Array(pCount * 3);
+    const colors = new Float32Array(pCount * 3);
+    const velocities = new Float32Array(pCount * 3);
+    const seeds = new Float32Array(pCount);
+    const sizes = new Float32Array(pCount);
+    const ages = new Float32Array(pCount);
+    const lives = new Float32Array(pCount);
+
+    const palette = [
+      new THREE.Color('#ffe499'), // champagne gold
+      new THREE.Color('#fff5d6'), // luminous ivory
+      new THREE.Color('#ff7fa8'), // rose blush
+      new THREE.Color('#ff4d73'), // ruby sparkle
+      new THREE.Color('#f7c35c'), // warm amber gold
+    ];
+
+    for (let i = 0; i < pCount; i++) {
+      positions[i * 3 + 1] = -999;
+      ages[i] = 999; // inactive initially
+      lives[i] = 1.6 + Math.random() * 2.2;
+      seeds[i] = Math.random();
+      sizes[i] = 0.65 + Math.random() * 1.65;
+
+      const c = palette[i % palette.length];
+      colors[i * 3] = c.r;
+      colors[i * 3 + 1] = c.g;
+      colors[i * 3 + 2] = c.b;
+    }
+
+    const pGeom = new THREE.BufferGeometry();
+    pGeom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    pGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    pGeom.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+    pGeom.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+    pGeom.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(pCount), 1));
+
+    this.giftFountainUniforms = {
+      uTime: { value: 0 },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+    };
+
+    const pMat = new THREE.ShaderMaterial({
+      uniforms: this.giftFountainUniforms,
+      vertexShader: /* glsl */ `
+        attribute float aSize;
+        attribute float aSeed;
+        attribute float aAlpha;
+
+        uniform float uTime;
+        uniform float uPixelRatio;
+
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          vColor = color;
+          float twinkle = 0.58 + 0.42 * sin(uTime * (4.5 + aSeed * 5.0) + aSeed * 31.4);
+          vAlpha = aAlpha * twinkle;
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPos;
+          gl_PointSize = aSize * 38.0 * uPixelRatio * (1.0 / max(-mvPos.z, 1.0));
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          if (vAlpha <= 0.01) discard;
+          vec2 uv = gl_PointCoord - vec2(0.5);
+          float d = length(uv);
+          if (d > 0.5) discard;
+
+          // Delicate crisp starlight core + subtle 4-point sparkle cross
+          float core = exp(-d * d * 32.0);
+          float crossGlow = exp(-abs(uv.x) * 20.0) * exp(-abs(uv.y) * 5.0) * 0.35
+                          + exp(-abs(uv.y) * 20.0) * exp(-abs(uv.x) * 5.0) * 0.35;
+          float alpha = clamp(core + crossGlow, 0.0, 1.0) * vAlpha;
+          vec3 col = mix(vColor, vec3(1.0, 0.98, 0.9), core * 0.45);
+          gl_FragColor = vec4(col * 1.12, alpha);
+        }
+      `,
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.giftFountainPoints = new THREE.Points(pGeom, pMat);
+    this.giftFountainPoints.frustumCulled = false;
+    this.scene.add(this.giftFountainPoints);
+
+    this.giftFountain = {
+      count: pCount,
+      geom: pGeom,
+      velocities,
+      ages,
+      lives,
+      seeds,
+      cursor: 0,
+    };
+  }
+
+  _emitGiftParticles(origin, emitCount, burstMode = false) {
+    const gf = this.giftFountain;
+    const posArr = gf.geom.attributes.position.array;
+    const alphaArr = gf.geom.attributes.aAlpha.array;
+
+    for (let k = 0; k < emitCount; k++) {
+      const i = gf.cursor;
+      gf.cursor = (gf.cursor + 1) % gf.count;
+
+      const angle = Math.random() * Math.PI * 2;
+      const spreadR = Math.random() * 0.65;
+      posArr[i * 3] = origin.x + Math.cos(angle) * spreadR;
+      posArr[i * 3 + 1] = origin.y + Math.random() * 0.18;
+      posArr[i * 3 + 2] = origin.z + Math.sin(angle) * spreadR;
+
+      const outSpeed = burstMode ? 1.4 + Math.random() * 4.8 : 0.7 + Math.random() * 2.5;
+      const upSpeed = burstMode ? 4.2 + Math.random() * 6.8 : 2.8 + Math.random() * 4.8;
+      gf.velocities[i * 3] = Math.cos(angle) * outSpeed;
+      gf.velocities[i * 3 + 1] = upSpeed;
+      gf.velocities[i * 3 + 2] = Math.sin(angle) * outSpeed;
+
+      gf.ages[i] = 0;
+      gf.lives[i] = burstMode ? 1.9 + Math.random() * 1.9 : 1.5 + Math.random() * 1.6;
+      alphaArr[i] = 1.0;
+    }
   }
 
   _spawnEruptionFountain(origin, count = 34, fromSanta = false) {
@@ -1048,56 +1162,102 @@ export class ChristmasPropsSystem {
     posAttr.needsUpdate = true;
     this.sleighTrail.material.size = isSpiraling ? 0.48 : 0.26;
 
-    // 3. Update Hero 3D Opening Gift Box (🤟 Love Blessing Spectacle!)
+    // 3. Update Hero 3D Opening Gift Box (🤟 Love Blessing — Pure Starlight Particle Fountain!)
     if (this.heroGiftTimer > 0) {
       this.heroGiftTimer = Math.max(0, this.heroGiftTimer - dt);
       const t = 1 - this.heroGiftTimer / this.heroGiftDuration; // 0 -> 1
-      const { lidPivot, innerCoreMat, beamMat, boxLight } = this.heroGift.userData;
+      const { lidPivot, boxLight } = this.heroGift.userData;
 
       if (t < 0.16) {
-        // Rise dramatically into foreground with playful anticipation wobble
         const p = t / 0.16;
         const easeOutBack = 1 + 2.2 * Math.pow(p - 1, 3) + 1.2 * Math.pow(p - 1, 2);
-        this.heroGift.scale.setScalar(Math.max(0.01, easeOutBack * 1.15));
-        this.heroGift.position.set(0, THREE.MathUtils.lerp(-4.5, -1.65, p), 6.2);
+        this.heroGift.scale.setScalar(Math.max(0.01, easeOutBack * 1.1));
+        this.heroGift.position.set(0, THREE.MathUtils.lerp(-4.5, -1.75, p), 6.2);
         this.heroGift.rotation.set(0, p * Math.PI * 2 + Math.sin(t * 48) * 0.12, Math.sin(t * 54) * 0.09);
         lidPivot.rotation.x = 0;
-        innerCoreMat.opacity = 0;
-        beamMat.opacity = 0;
-        boxLight.intensity = 1.5 * p;
+        boxLight.intensity = 0.8 * p;
       } else if (t < 0.8) {
-        // Flip the golden lid wide open & ERUPT 3D Hearts, Mini Gifts, Peace Apples & Gold Stars!
         const openP = Math.min(1, (t - 0.16) / 0.12);
         const easedOpen = 1 - Math.pow(1 - openP, 3);
         lidPivot.rotation.x = -easedOpen * 2.15;
 
+        const burstOrigin = this.heroGift.position.clone().add(new THREE.Vector3(0, 1.32, 0));
+
         if (!this.heroGiftErupted && openP > 0.35) {
           this.heroGiftErupted = true;
-          const burstOrigin = this.heroGift.position.clone().add(new THREE.Vector3(0, 1.35, 0));
-          this._spawnEruptionFountain(burstOrigin, 36, false);
+          // Initial dazzling 650-particle starlight explosion + 3D hearts, mini gifts & peace apples!
+          this._emitGiftParticles(burstOrigin, 650, true);
+          this._spawnEruptionFountain(burstOrigin, 34, false);
+        } else if (this.heroGiftErupted && t < 0.72) {
+          // Continuous shimmering starlight particle fountain rising & swirling from the open box!
+          this._emitGiftParticles(burstOrigin, 28, false);
         }
 
-        const glowPulse = 0.85 + 0.15 * Math.sin(elapsed * 8.0);
-        innerCoreMat.opacity = easedOpen * 0.92 * glowPulse;
-        beamMat.opacity = easedOpen * 0.36 * glowPulse;
-        boxLight.intensity = easedOpen * 7.5 * glowPulse;
-        this.heroGift.scale.setScalar(1.15);
-        this.heroGift.position.set(0, -1.65 + Math.sin(elapsed * 2.6) * 0.14, 6.2);
+        const glowPulse = 0.88 + 0.12 * Math.sin(elapsed * 7.0);
+        boxLight.intensity = easedOpen * 2.4 * glowPulse;
+        this.heroGift.scale.setScalar(1.1);
+        this.heroGift.position.set(0, -1.75 + Math.sin(elapsed * 2.6) * 0.12, 6.2);
         this.heroGift.rotation.set(0, Math.sin(elapsed * 0.9) * 0.25, 0);
       } else {
-        // Gently close lid and fade shrink away back into stardust
         const fadeP = (t - 0.8) / 0.2;
         lidPivot.rotation.x = -(1 - fadeP) * 2.15;
-        innerCoreMat.opacity = (1 - fadeP) * 0.8;
-        beamMat.opacity = (1 - fadeP) * 0.3;
-        boxLight.intensity = (1 - fadeP) * 5.0;
-        this.heroGift.scale.setScalar(Math.max(0.01, (1 - fadeP) * 1.15));
-        this.heroGift.position.y = -1.65 - fadeP * 1.8;
+        boxLight.intensity = (1 - fadeP) * 1.8;
+        this.heroGift.scale.setScalar(Math.max(0.01, (1 - fadeP) * 1.1));
+        this.heroGift.position.y = -1.75 - fadeP * 1.8;
       }
 
       if (this.heroGiftTimer === 0) {
         this.heroGift.visible = false;
       }
+    }
+
+    // 3b. Update 1,800-particle swirling starlight gift fountain
+    this.giftFountainUniforms.uTime.value = elapsed;
+    const gf = this.giftFountain;
+    const gfPos = gf.geom.attributes.position.array;
+    const gfAlpha = gf.geom.attributes.aAlpha.array;
+    let gfDirty = false;
+    const swirlDrag = Math.pow(0.976, dt * 60);
+
+    for (let i = 0; i < gf.count; i++) {
+      if (gf.ages[i] >= gf.lives[i]) continue;
+      gfDirty = true;
+      gf.ages[i] += dt;
+      const p = gf.ages[i] / gf.lives[i];
+      if (p >= 1) {
+        gfAlpha[i] = 0;
+        gfPos[i * 3 + 1] = -999;
+        continue;
+      }
+
+      // Gentle upward magic vortex swirl + light gravity float
+      const vx = gf.velocities[i * 3] * swirlDrag;
+      const vy = (gf.velocities[i * 3 + 1] - 1.55 * dt) * Math.pow(0.985, dt * 60);
+      const vz = gf.velocities[i * 3 + 2] * swirlDrag;
+
+      const swirl = (0.85 + gf.seeds[i] * 0.9) * dt;
+      const rx = gfPos[i * 3] - this.heroGift.position.x;
+      const rz = gfPos[i * 3 + 2] - this.heroGift.position.z;
+      const cs = Math.cos(swirl);
+      const sn = Math.sin(swirl);
+
+      gf.velocities[i * 3] = vx;
+      gf.velocities[i * 3 + 1] = vy;
+      gf.velocities[i * 3 + 2] = vz;
+
+      gfPos[i * 3] = this.heroGift.position.x + (rx * cs - rz * sn) + vx * dt;
+      gfPos[i * 3 + 1] += vy * dt;
+      gfPos[i * 3 + 2] = this.heroGift.position.z + (rx * sn + rz * cs) + vz * dt;
+
+      // Soft sparkle fade-in and dreamy fade-out
+      const fadeIn = Math.min(1, p * 8);
+      const fadeOut = Math.pow(1 - p, 1.35);
+      gfAlpha[i] = fadeIn * fadeOut * 0.95;
+    }
+
+    if (gfDirty) {
+      gf.geom.attributes.position.needsUpdate = true;
+      gf.geom.attributes.aAlpha.needsUpdate = true;
     }
 
     // 4. Update all live 3D erupting hearts, mini gifts, peace apples & stars
