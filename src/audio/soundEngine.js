@@ -199,12 +199,52 @@ export class SoundEngine {
 
   playMorphChime(opening = true) {
     this._ensureContext();
-    const notes = opening ? [67, 71, 74, 79, 83] : [79, 74, 71, 67, 62];
-    notes.forEach((m, idx) => {
-      setTimeout(() => {
-        this._playMusicBoxTone(midiToFreq(m), 0.075, 0.95);
-      }, idx * 65);
-    });
+    const now = this.ctx.currentTime;
+
+    if (opening) {
+      // 🖐 OPEN PALM: Brief breath -> deep warm sub-impact + radiant ascending starlight harp burst!
+      const sub = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(110, now + 0.14);
+      sub.frequency.exponentialRampToValueAtTime(36, now + 0.72);
+      subGain.gain.setValueAtTime(0.0001, now);
+      subGain.gain.setValueAtTime(0.2, now + 0.14);
+      subGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.78);
+      sub.connect(subGain);
+      subGain.connect(this.ctx.destination);
+      sub.start(now + 0.13);
+      sub.stop(now + 0.8);
+
+      const notes = [60, 67, 71, 74, 79, 83, 86, 91];
+      notes.forEach((m, idx) => {
+        setTimeout(() => {
+          this._playMusicBoxTone(midiToFreq(m), 0.085, 1.25);
+        }, 140 + idx * 42);
+      });
+    } else {
+      // ✊ FIST: Swirling vacuum build -> crisp triumphant golden tree ignition chord!
+      const riser = this.ctx.createOscillator();
+      const riserGain = this.ctx.createGain();
+      riser.type = 'triangle';
+      riser.frequency.setValueAtTime(180, now);
+      riser.frequency.exponentialRampToValueAtTime(620, now + 0.62);
+      riserGain.gain.setValueAtTime(0.0001, now);
+      riserGain.gain.exponentialRampToValueAtTime(0.075, now + 0.58);
+      riserGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.72);
+      riser.connect(riserGain);
+      riserGain.connect(this.ctx.destination);
+      riser.start(now);
+      riser.stop(now + 0.75);
+
+      // Lock-in golden ignition hit at 640ms
+      const notes = [60, 64, 67, 72, 76, 79, 84];
+      notes.forEach((m, idx) => {
+        setTimeout(() => {
+          this._playMusicBoxTone(midiToFreq(m), 0.09, 1.35);
+        }, 620 + idx * 45);
+      });
+    }
   }
 
   playFireworkSparkle() {

@@ -50,6 +50,18 @@ export class ChristmasScene {
     this.morph = 0; // 0 = tree, 1 = gallery
     this.targetMorph = 0;
 
+    // Cinematic 2-second "WHOA!" transition director
+    this.transition = {
+      active: false,
+      type: null, // 'explode' (🖐) | 'implode' (✊)
+      time: 0,
+      duration: 1.5,
+      ignitionTriggered: false,
+    };
+    this.baseFov = 44;
+    this.baseBloomStrength = 0.42;
+    this.cameraShake = 0;
+
     this.focusedCardIndex = -1;
     this.isPointerDragging = false;
     this.pointerMoved = false;
@@ -81,6 +93,7 @@ export class ChristmasScene {
     this._initBackdropAura();
     this._initBackgroundStars();
     this._initFloorGlow();
+    this._initShockwaveRing();
     this._initTreeParticles();
     this._initRibbonParticles();
     this._initOrnaments();
@@ -316,6 +329,75 @@ export class ChristmasScene {
     this.worldPivot.add(this.floorRing);
   }
 
+  _initShockwaveRing() {
+    // Cinema-grade additive shader shockwave ring (blasts outward on Open Palm & ripples snow floor on Fist lock-in!)
+    const geom = new THREE.PlaneGeometry(2, 2);
+    this.shockwaveUniforms = {
+      uProgress: { value: 1.0 },
+      uOpacity: { value: 0.0 },
+      uColorA: { value: new THREE.Color('#ffe599') },
+      uColorB: { value: new THREE.Color('#4be8b0') },
+    };
+
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this.shockwaveUniforms,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv * 2.0 - 1.0;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv;
+        uniform float uProgress;
+        uniform float uOpacity;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+
+        void main() {
+          if (uOpacity <= 0.005) discard;
+          float r = length(vUv);
+          if (r > 1.0) discard;
+
+          // Razor-sharp glowing leading edge + soft stardust inner wake
+          float ringEdge = exp(-pow((r - 0.86) * 14.0, 2.0));
+          float innerWake = smoothstep(0.42, 0.88, r) * (1.0 - smoothstep(0.88, 1.0, r)) * 0.45;
+          float angle = atan(vUv.y, vUv.x);
+          float shimmer = 0.78 + 0.22 * sin(angle * 18.0 + uProgress * 12.0);
+          float alpha = (ringEdge + innerWake) * shimmer * uOpacity;
+          vec3 col = mix(uColorB, uColorA, ringEdge);
+          gl_FragColor = vec4(col * 1.45, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.shockwaveMesh = new THREE.Mesh(geom, mat);
+    this.shockwaveMesh.rotation.x = -Math.PI / 2;
+    this.shockwaveMesh.visible = false;
+    this.scene.add(this.shockwaveMesh);
+  }
+
+  _triggerShockwave({ y = 0.2, maxScale = 18, colorA = '#ffe8a3', colorB = '#4be8b0', duration = 0.85 } = {}) {
+    this.shockwaveState = {
+      active: true,
+      time: 0,
+      duration,
+      maxScale,
+    };
+    this.shockwaveMesh.position.set(0, y, 0);
+    this.shockwaveMesh.scale.setScalar(0.5);
+    this.shockwaveMesh.visible = true;
+    this.shockwaveUniforms.uColorA.value.set(colorA);
+    this.shockwaveUniforms.uColorB.value.set(colorB);
+    this.shockwaveUniforms.uProgress.value = 0;
+    this.shockwaveUniforms.uOpacity.value = 1;
+  }
+
   _initTreeParticles() {
     const count = 9600;
     const treePos = new Float32Array(count * 3);
@@ -401,6 +483,9 @@ export class ChristmasScene {
     this.treeUniforms = {
       uTime: { value: 0 },
       uMorph: { value: 0 },
+      uBurst: { value: 0 },
+      uIgnitionY: { value: -20.0 },
+      uIgnitionStrength: { value: 0.0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
       uTint: { value: THEMES[0].treeTint.clone() },
     };
@@ -414,25 +499,46 @@ export class ChristmasScene {
 
         uniform float uTime;
         uniform float uMorph;
+        uniform float uBurst;
+        uniform float uIgnitionY;
+        uniform float uIgnitionStrength;
         uniform float uPixelRatio;
 
         varying vec3 vColor;
         varying float vTwinkle;
+        varying float vEnergy;
 
         void main() {
           vColor = color;
-          float t = smoothstep(0.0, 1.0, uMorph);
 
-          // Organic spiral burst mid-transition
-          float burst = sin(t * 3.14159265);
-          float swirlAngle = burst * (1.8 + aSeed * 1.6);
-          vec3 mixed = mix(position, aTarget, t);
+          // Allow negative anticipation inhale (-0.15) & dramatic supernova overshoot (1.12)
+          float clampedM = clamp(uMorph, 0.0, 1.0);
+          float t = smoothstep(0.0, 1.0, clampedM);
 
+          vec3 mixed;
+          if (uMorph < 0.0) {
+            // Anticipation inhale: pull tightly inward toward core axis right before supernova burst!
+            float compress = 1.0 + uMorph * 1.45;
+            mixed = vec3(position.x * compress, position.y * (1.0 + uMorph * 0.25), position.z * compress);
+          } else if (uMorph > 1.0) {
+            // Radial supernova overshoot past galaxy ring before settling magnetically
+            float over = (uMorph - 1.0) * (1.6 + aSeed * 1.4);
+            mixed = aTarget * (1.0 + over);
+          } else {
+            mixed = mix(position, aTarget, t);
+          }
+
+          // High-energy vortex spiral swirl + outward shockwave expansion during burst/implosion
+          float swirlAngle = uBurst * (3.6 + aSeed * 2.8);
           float cs = cos(swirlAngle);
           float sn = sin(swirlAngle);
           vec2 rotated = vec2(mixed.x * cs - mixed.z * sn, mixed.x * sn + mixed.z * cs);
           mixed.x = rotated.x;
           mixed.z = rotated.y;
+
+          // Extra radial kinetic kick during peak burst
+          float radialKick = abs(uBurst) * (0.28 + aSeed * 0.45);
+          mixed.xz *= (1.0 + radialKick);
 
           // Subtle living breath
           float breath = sin(uTime * 1.4 + aSeed * 6.2831 + position.y * 0.5) * 0.06;
@@ -440,19 +546,26 @@ export class ChristmasScene {
           mixed.z += mixed.z * breath * 0.14;
           mixed.y += sin(uTime * 1.1 + aSeed * 12.0) * (0.04 + t * 0.14);
 
+          // Rising golden ignition wave sweeping bottom-to-top when Fist locks back into tree!
+          float distToWave = abs(mixed.y - uIgnitionY);
+          float waveGlow = exp(-distToWave * distToWave * 0.95) * uIgnitionStrength;
+          mixed.xz *= (1.0 + waveGlow * 0.12);
+
           vec4 mvPos = modelViewMatrix * vec4(mixed, 1.0);
           gl_Position = projectionMatrix * mvPos;
 
           float twinkle = 0.65 + 0.35 * sin(uTime * (2.2 + aSeed * 3.4) + aSeed * 25.0);
           vTwinkle = twinkle;
+          vEnergy = clamp(abs(uBurst) * 0.85 + waveGlow * 1.2, 0.0, 1.4);
 
-          float sizeBoost = 1.0 + t * 0.18 + burst * 0.28;
-          gl_PointSize = aSize * sizeBoost * 36.0 * uPixelRatio * (1.0 / -mvPos.z);
+          float sizeBoost = 1.0 + t * 0.18 + abs(uBurst) * 0.68 + waveGlow * 0.95;
+          gl_PointSize = aSize * sizeBoost * 36.0 * uPixelRatio * (1.0 / max(-mvPos.z, 1.0));
         }
       `,
       fragmentShader: /* glsl */ `
         varying vec3 vColor;
         varying float vTwinkle;
+        varying float vEnergy;
         uniform vec3 uTint;
 
         void main() {
@@ -462,10 +575,11 @@ export class ChristmasScene {
 
           float core = exp(-d * d * 30.0);
           float halo = pow(1.0 - d * 2.0, 2.5) * 0.36;
-          float alpha = clamp(core + halo, 0.0, 1.0) * vTwinkle * 0.62;
+          float alpha = clamp(core + halo, 0.0, 1.0) * (vTwinkle + vEnergy * 0.4) * 0.65;
           vec3 tinted = vColor * uTint;
-          vec3 col = mix(tinted, vec3(1.0, 0.95, 0.85), core * 0.22);
-          gl_FragColor = vec4(col * 0.88, alpha);
+          vec3 goldSurge = vec3(1.0, 0.93, 0.72);
+          vec3 col = mix(tinted, goldSurge, clamp(core * 0.22 + vEnergy * 0.55, 0.0, 0.92));
+          gl_FragColor = vec4(col * (0.88 + vEnergy * 0.52), alpha);
         }
       `,
       vertexColors: true,
@@ -519,6 +633,7 @@ export class ChristmasScene {
     this.ribbonUniforms = {
       uTime: { value: 0 },
       uMorph: { value: 0 },
+      uBurst: { value: 0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
       uRibbonColor: { value: THEMES[0].ribbonTint.clone() },
     };
@@ -532,21 +647,30 @@ export class ChristmasScene {
 
         uniform float uTime;
         uniform float uMorph;
+        uniform float uBurst;
         uniform float uPixelRatio;
 
         varying float vGlow;
 
         void main() {
-          float t = smoothstep(0.0, 1.0, uMorph);
+          float t = smoothstep(0.0, 1.0, clamp(uMorph, 0.0, 1.0));
           vec3 pos = mix(position, aTarget, t);
+          if (uMorph < 0.0) {
+            pos.xz *= (1.0 + uMorph * 1.4);
+          }
+
+          float swirl = uBurst * 4.2;
+          float cs = cos(swirl);
+          float sn = sin(swirl);
+          pos.xz = vec2(pos.x * cs - pos.z * sn, pos.x * sn + pos.z * cs);
           pos.y += sin(uTime * 1.8 + aPhase) * 0.08;
 
           vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
           gl_Position = projectionMatrix * mvPos;
 
-          // Flowing golden shimmer wave climbing up the tree
-          vGlow = 0.55 + 0.45 * sin(uTime * 3.6 - aPhase);
-          gl_PointSize = aSize * (36.0 + vGlow * 14.0) * uPixelRatio * (1.0 / -mvPos.z);
+          // Flowing golden shimmer wave climbing up the tree + surge on burst
+          vGlow = 0.55 + 0.45 * sin(uTime * 3.6 - aPhase) + abs(uBurst) * 0.65;
+          gl_PointSize = aSize * (36.0 + vGlow * 18.0) * uPixelRatio * (1.0 / max(-mvPos.z, 1.0));
         }
       `,
       fragmentShader: /* glsl */ `
@@ -787,8 +911,27 @@ export class ChristmasScene {
     if (newMode === 'tree') {
       this.unfocusCard();
       this.targetDistance = this._getDefaultDistance('tree');
+      // ✊ FIST: Launch high-energy Gravity Vortex Implosion + Bottom-to-Top Tree Ignition Wave!
+      this.transition = {
+        active: true,
+        type: 'implode',
+        time: 0,
+        duration: 1.45,
+        ignitionTriggered: false,
+      };
+      this.targetYaw -= 1.05; // Dramatic reverse-vortex rotational whip
+      this.snow.triggerBlizzard();
     } else {
       this.targetDistance = this._getDefaultDistance('gallery');
+      // 🖐 OPEN PALM: Launch Anticipation Inhale -> Supernova Shockwave Burst -> Staggered Polaroid Fan-Out!
+      this.transition = {
+        active: true,
+        type: 'explode',
+        time: 0,
+        duration: 1.55,
+        shockTriggered: false,
+      };
+      this.targetYaw += 1.15; // Sweeping heroic galaxy reveal spin
     }
 
     if (this.callbacks.onModeChange) {
@@ -1006,22 +1149,133 @@ export class ChristmasScene {
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const elapsed = this.clock.elapsedTime;
 
-    // Smooth morph interpolation
-    this.morph = THREE.MathUtils.lerp(this.morph, this.targetMorph, 1 - Math.exp(-dt * 2.8));
+    // --- CINEMATIC 2-SECOND "WHOA!" TRANSITION DIRECTOR ---
+    let burstAmount = 0;
+    let targetFov = this.baseFov;
+    let targetBloom = this.baseBloomStrength;
+    let ignitionY = -20.0;
+    let ignitionStrength = 0.0;
+    let starNovaBoost = 0.0;
+
+    if (this.transition.active) {
+      this.transition.time += dt;
+      const p = Math.min(1, this.transition.time / this.transition.duration);
+
+      if (this.transition.type === 'explode') {
+        // 🖐 OPEN PALM: 0..0.11 Inhale anticipation -> 0.11..0.68 Supernova radial burst + overshoot -> 0.68..1.0 Settle
+        if (p < 0.11) {
+          const k = p / 0.11;
+          this.morph = -0.14 * Math.sin(k * Math.PI * 0.5);
+          targetFov = this.baseFov - 3.5 * k;
+          targetBloom = this.baseBloomStrength + 0.35 * k;
+          starNovaBoost = k * 0.55;
+        } else {
+          if (!this.transition.shockTriggered) {
+            this.transition.shockTriggered = true;
+            this.cameraShake = 0.34;
+            this.treeCoreLight.intensity = 15.0;
+            this._triggerShockwave({
+              y: 0.25,
+              maxScale: 21,
+              colorA: '#fff2c2',
+              colorB: '#5ef2be',
+              duration: 0.9,
+            });
+          }
+          const k = (p - 0.11) / 0.89;
+          // Explosive ease-out with dramatic radial overshoot (peaks at 1.13 then settles cleanly to 1.0)
+          const explodeEase = 1 - Math.pow(1 - k, 3.8);
+          const overshoot = Math.sin(k * Math.PI) * Math.pow(1 - k, 1.3) * 0.22;
+          this.morph = -0.14 * Math.pow(1 - k, 5) + explodeEase + overshoot;
+          burstAmount = Math.sin(k * Math.PI) * Math.pow(1 - k, 0.7) * 1.35;
+          targetFov = this.baseFov + Math.sin(k * Math.PI) * Math.pow(1 - k, 1.2) * 10.5;
+          targetBloom = this.baseBloomStrength + Math.pow(1 - k, 2.2) * 0.68;
+          starNovaBoost = Math.pow(1 - k, 2.0) * 0.8;
+        }
+      } else if (this.transition.type === 'implode') {
+        // ✊ FIST: 0..0.46 Fast swirling black-hole suction -> 0.46..1.0 Lock-in ripple + bottom-to-top golden ignition wave!
+        if (p < 0.46) {
+          const k = p / 0.46;
+          const pullEase = Math.pow(k, 2.25);
+          this.morph = 1.0 - pullEase * 1.07; // slight tight squeeze at lock-in (-0.07)
+          burstAmount = -Math.sin(k * Math.PI) * 1.5; // reverse high-speed spiral vortex!
+          targetFov = this.baseFov - Math.sin(k * Math.PI * 0.5) * 5.8;
+          targetBloom = this.baseBloomStrength + k * 0.28;
+        } else {
+          if (!this.transition.ignitionTriggered) {
+            this.transition.ignitionTriggered = true;
+            this.cameraShake = 0.28;
+            this.treeCoreLight.intensity = 12.0;
+            this.topperLight.intensity = 14.0;
+            this._triggerShockwave({
+              y: -5.65,
+              maxScale: 14.5,
+              colorA: '#ffe48f',
+              colorB: '#f0b849',
+              duration: 0.85,
+            });
+          }
+          const k = (p - 0.46) / 0.54;
+          // Crisp spring settle from -0.07 -> 0.0
+          this.morph = -0.07 * Math.pow(1 - k, 2.4) * Math.cos(k * Math.PI * 1.5);
+          // Rising golden energy wave sweeps bottom (-6.0) to Star Topper (+7.0)!
+          ignitionY = THREE.MathUtils.lerp(-6.2, 7.2, Math.pow(k, 0.85));
+          ignitionStrength = Math.sin(k * Math.PI) * 1.35;
+          targetFov = this.baseFov + Math.sin(k * Math.PI) * Math.pow(1 - k, 1.5) * 4.2;
+          targetBloom = this.baseBloomStrength + Math.sin(k * Math.PI) * 0.55;
+          // Star topper flares brilliantly right as ignition wave reaches the apex!
+          starNovaBoost = Math.exp(-Math.pow((k - 0.72) * 5.5, 2)) * 1.35;
+        }
+      }
+
+      if (p >= 1) {
+        this.transition.active = false;
+        this.morph = this.targetMorph;
+      }
+    } else {
+      this.morph = THREE.MathUtils.lerp(this.morph, this.targetMorph, 1 - Math.exp(-dt * 4.5));
+    }
+
+    // Smooth FOV speed-warp, Bloom surge, and light flash decay
+    const nextFov = THREE.MathUtils.lerp(this.camera.fov, targetFov, 1 - Math.exp(-dt * 9.0));
+    if (Math.abs(nextFov - this.camera.fov) > 0.01) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.bloomPass.strength = THREE.MathUtils.lerp(this.bloomPass.strength, targetBloom, 1 - Math.exp(-dt * 8.0));
+    this.treeCoreLight.intensity = THREE.MathUtils.lerp(this.treeCoreLight.intensity, 4.2, 1 - Math.exp(-dt * 4.2));
+    this.topperLight.intensity = THREE.MathUtils.lerp(this.topperLight.intensity, 5.0 + starNovaBoost * 8.0, 1 - Math.exp(-dt * 6.0));
+    this.cameraShake = Math.max(0, this.cameraShake - dt * 1.15);
+
+    // Update 3D shockwave ring expansion
+    if (this.shockwaveState?.active) {
+      this.shockwaveState.time += dt;
+      const sp = Math.min(1, this.shockwaveState.time / this.shockwaveState.duration);
+      const easeOut = 1 - Math.pow(1 - sp, 3.0);
+      this.shockwaveMesh.scale.setScalar(0.5 + easeOut * this.shockwaveState.maxScale);
+      this.shockwaveUniforms.uProgress.value = sp;
+      this.shockwaveUniforms.uOpacity.value = Math.pow(1 - sp, 1.7);
+      if (sp >= 1) {
+        this.shockwaveState.active = false;
+        this.shockwaveMesh.visible = false;
+      }
+    }
 
     // Gentle auto rotation when neither dragging nor tracking hand nor focusing a photo
     if (!this.isPointerDragging && !this.handControlActive && this.focusedCardIndex === -1) {
       this.targetYaw += dt * (this.mode === 'tree' ? this.autoRotateSpeed : 0.14);
     }
 
-    this.currentYaw = THREE.MathUtils.lerp(this.currentYaw, this.targetYaw, 1 - Math.exp(-dt * 4.5));
+    this.currentYaw = THREE.MathUtils.lerp(this.currentYaw, this.targetYaw, 1 - Math.exp(-dt * 5.2));
     this.currentPitch = THREE.MathUtils.lerp(this.currentPitch, this.targetPitch, 1 - Math.exp(-dt * 4.5));
-    this.currentDistance = THREE.MathUtils.lerp(this.currentDistance, this.targetDistance, 1 - Math.exp(-dt * 3.8));
+    this.currentDistance = THREE.MathUtils.lerp(this.currentDistance, this.targetDistance, 1 - Math.exp(-dt * 4.4));
 
     this.worldPivot.rotation.y = this.currentYaw;
+    const shakeX = this.cameraShake > 0 ? (Math.random() - 0.5) * this.cameraShake : 0;
+    const shakeY = this.cameraShake > 0 ? (Math.random() - 0.5) * this.cameraShake : 0;
     this.camera.position.set(
-      0,
-      1.35 + Math.sin(this.currentPitch) * 7.2,
+      shakeX,
+      1.35 + Math.sin(this.currentPitch) * 7.2 + shakeY,
       this.currentDistance
     );
     this.camera.lookAt(0, 0.25, 0);
@@ -1029,39 +1283,53 @@ export class ChristmasScene {
     // Update shaders
     this.treeUniforms.uTime.value = elapsed;
     this.treeUniforms.uMorph.value = this.morph;
+    this.treeUniforms.uBurst.value = burstAmount;
+    this.treeUniforms.uIgnitionY.value = ignitionY;
+    this.treeUniforms.uIgnitionStrength.value = ignitionStrength;
     this.ribbonUniforms.uTime.value = elapsed;
     this.ribbonUniforms.uMorph.value = this.morph;
+    this.ribbonUniforms.uBurst.value = burstAmount;
     this.bgStarUniforms.uTime.value = elapsed;
     this.bgStars.rotation.y = elapsed * 0.015;
 
+    const clampedMorph = THREE.MathUtils.clamp(this.morph, 0, 1);
+
     // Floor glow fades softly when opening into starfield
-    this.floorRing.material.opacity = 0.45 * (1 - this.morph * 0.8);
+    this.floorRing.material.opacity = 0.45 * (1 - clampedMorph * 0.8);
     this.floorRing.rotation.y = -elapsed * 0.12;
 
-    // Update crowning star topper
-    this.starGroup.position.y = THREE.MathUtils.lerp(5.95, 7.6, this.morph) + Math.sin(elapsed * 2.0) * 0.1;
-    this.starMesh.rotation.y = elapsed * 0.9;
-    const starPulse = 1 + Math.sin(elapsed * 3.2) * 0.06;
-    this.starMesh.scale.setScalar(starPulse * (1 - this.morph * 0.15));
-    this.starHalo.scale.setScalar((2.3 + Math.sin(elapsed * 2.6) * 0.25) * (1 - this.morph * 0.25));
+    // Update crowning star topper (flares brilliantly on supernova & tree ignition!)
+    this.starGroup.position.y = THREE.MathUtils.lerp(5.95, 7.6, clampedMorph) + Math.sin(elapsed * 2.0) * 0.1;
+    this.starMesh.rotation.y = elapsed * (0.9 + Math.abs(burstAmount) * 3.5);
+    const starPulse = 1 + Math.sin(elapsed * 3.2) * 0.06 + starNovaBoost * 0.65;
+    this.starMesh.scale.setScalar(starPulse * (1 - clampedMorph * 0.15));
+    this.starHalo.scale.setScalar((2.3 + Math.sin(elapsed * 2.6) * 0.25 + starNovaBoost * 3.4) * (1 - clampedMorph * 0.25));
 
-    // Update instanced metallic ornaments (step back subtly when a photo is in hero focus)
+    // Update instanced metallic ornaments (swirl dynamically with burstAmount!)
     const tempPos = new THREE.Vector3();
     const ornamentFocusShrink = this.focusedCardIndex !== -1 ? 0.45 : 1.0;
+    const ornSwirl = burstAmount * 1.9;
+    const ornCs = Math.cos(ornSwirl);
+    const ornSn = Math.sin(ornSwirl);
     for (let i = 0; i < this.ornamentData.length; i++) {
       const o = this.ornamentData[i];
-      tempPos.lerpVectors(o.treePos, o.galaxyPos, this.morph);
-      tempPos.y += Math.sin(elapsed * 1.4 + o.phase) * (0.04 + this.morph * 0.14);
+      tempPos.lerpVectors(o.treePos, o.galaxyPos, clampedMorph);
+      if (Math.abs(ornSwirl) > 0.01) {
+        const ox = tempPos.x;
+        const oz = tempPos.z;
+        tempPos.x = (ox * ornCs - oz * ornSn) * (1 + Math.abs(burstAmount) * 0.18);
+        tempPos.z = (ox * ornSn + oz * ornCs) * (1 + Math.abs(burstAmount) * 0.18);
+      }
+      tempPos.y += Math.sin(elapsed * 1.4 + o.phase) * (0.04 + clampedMorph * 0.14);
       this._dummy.position.copy(tempPos);
-      this._dummy.scale.setScalar(o.scale * (1 - this.morph * 0.22) * ornamentFocusShrink);
+      this._dummy.scale.setScalar(o.scale * (1 - clampedMorph * 0.22) * ornamentFocusShrink);
       this._dummy.rotation.set(elapsed * 0.4 + o.phase, elapsed * 0.6, 0);
       this._dummy.updateMatrix();
       this.ornamentMesh.setMatrixAt(i, this._dummy.matrix);
     }
     this.ornamentMesh.instanceMatrix.needsUpdate = true;
 
-    // Update 16 floating Polaroid photo cards
-    // Place focused Polaroid directly along camera forward ray, cleanly scaled for both desktop & vertical phone screens
+    // Update 16 floating Polaroid photo cards (staggered magician-card fan-out & spiral swoop!)
     const camDir = new THREE.Vector3();
     this.camera.getWorldDirection(camDir);
     const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
@@ -1084,29 +1352,43 @@ export class ChristmasScene {
         targetPos = focusLocalTarget;
         targetScale = this.isPortrait ? 1.04 : 1.12;
       } else {
-        targetPos = tempPos.lerpVectors(card.treePos, card.galaxyPos, this.morph).clone();
-        targetPos.y += Math.sin(elapsed * 1.15 + card.phase) * (0.06 + this.morph * 0.22);
-        targetScale = THREE.MathUtils.lerp(0.34, 1.02, this.morph);
+        // Stagger each Polaroid slightly so the 16 cards sweep out like a cascading 3D fan!
+        const stagger = (i / this.photoCards.length) * 0.22;
+        const cardT = THREE.MathUtils.clamp((clampedMorph - stagger * 0.5) / (1 - stagger * 0.5), 0, 1);
+        targetPos = tempPos.lerpVectors(card.treePos, card.galaxyPos, cardT).clone();
+
+        // Add sweeping curved orbital arc mid-flight
+        const flightArc = Math.sin(cardT * Math.PI);
+        if (flightArc > 0.01) {
+          const arcAngle = flightArc * 1.25 * (this.mode === 'gallery' ? 1 : -1);
+          const ac = Math.cos(arcAngle);
+          const as = Math.sin(arcAngle);
+          const tx = targetPos.x;
+          const tz = targetPos.z;
+          targetPos.x = (tx * ac - tz * as) * (1 + flightArc * 0.24);
+          targetPos.z = (tx * as + tz * ac) * (1 + flightArc * 0.24);
+          targetPos.y += flightArc * 1.1 * (i % 2 === 0 ? 1 : -0.6);
+        }
+
+        targetPos.y += Math.sin(elapsed * 1.15 + card.phase) * (0.06 + clampedMorph * 0.22);
+        targetScale = THREE.MathUtils.lerp(0.34, 1.02, cardT) * (1 + flightArc * 0.16);
         if (this.focusedCardIndex !== -1) {
           targetScale *= 0.8;
         }
       }
 
-      card.currentPos.lerp(targetPos, 1 - Math.exp(-dt * (isFocused ? 6.5 : 4.2)));
-      card.currentScale = THREE.MathUtils.lerp(card.currentScale, targetScale, 1 - Math.exp(-dt * 5.2));
+      card.currentPos.lerp(targetPos, 1 - Math.exp(-dt * (isFocused ? 6.5 : 8.5)));
+      card.currentScale = THREE.MathUtils.lerp(card.currentScale, targetScale, 1 - Math.exp(-dt * 8.0));
 
       card.group.position.copy(card.currentPos);
       card.group.scale.setScalar(card.currentScale);
 
       if (isFocused) {
-        // Face camera smoothly
         card.group.lookAt(this.camera.position);
-      } else if (this.morph > 0.35) {
-        // Outward-facing curved starfield wall
+      } else if (clampedMorph > 0.35) {
         card.group.lookAt(0, card.currentPos.y, 0);
         card.group.rotateY(Math.PI);
       } else {
-        // Gently tilted ornament angle around the Christmas tree
         card.group.rotation.set(0.08, -card.treeAngle + Math.PI / 2, Math.sin(elapsed + card.phase) * 0.06);
       }
     }
@@ -1124,7 +1406,7 @@ export class ChristmasScene {
     this.scene.fog.color.copy(this.currentBgColor);
 
     // Update 3D Christmas props, Santa sleigh, snow & fireworks
-    this.propsSystem.update(dt, elapsed, this.morph, this.focusedCardIndex !== -1);
+    this.propsSystem.update(dt, elapsed, clampedMorph, this.focusedCardIndex !== -1);
     this.snow.update(dt, elapsed);
     this.fireworks.update(dt);
 
