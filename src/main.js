@@ -15,6 +15,12 @@ const photoUpload = document.getElementById('photo-upload');
 const uploadLabel = document.getElementById('upload-label');
 const btnAudio = document.getElementById('btn-audio');
 const btnAudioLabel = document.getElementById('btn-audio-label');
+const musicPopover = document.getElementById('music-popover');
+const btnMusicToggle = document.getElementById('btn-music-toggle');
+const musicUpload = document.getElementById('music-upload');
+const customTrackRow = document.getElementById('custom-track-row');
+const customTrackNameEl = document.getElementById('custom-track-name');
+const musicTrackBtns = Array.from(document.querySelectorAll('.music-track-btn'));
 const btnClean = document.getElementById('btn-clean');
 const btnExitClean = document.getElementById('btn-exit-clean');
 const gestureToast = document.getElementById('gesture-toast');
@@ -288,12 +294,70 @@ photoUpload.addEventListener('change', async (e) => {
   }
 });
 
-// 5. Music Box Audio Toggle
-btnAudio.addEventListener('click', () => {
-  const playing = sound.toggleMusic();
+// 5. Background Music Switcher (Default: Jingle Bells + 3 Built-ins + Local Audio Upload)
+function syncMusicUI() {
+  const playing = sound.musicPlaying;
   btnAudio.classList.toggle('is-active', playing);
-  btnAudioLabel.textContent = playing ? '播放中' : '八音盒';
-  showToast('🎵', playing ? '圣诞八音盒旋律已开启' : '已暂停八音盒旋律');
+  btnAudioLabel.textContent = playing ? '播放中' : '音乐';
+  btnMusicToggle.textContent = playing ? '暂停' : '播放';
+  musicTrackBtns.forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.track === sound.currentTrackId);
+  });
+}
+
+btnAudio.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const willOpen = musicPopover.classList.contains('hidden');
+  musicPopover.classList.toggle('hidden', !willOpen);
+
+  // First click starts default Jingle Bells automatically for instant festive delight!
+  if (willOpen && !sound.musicPlaying) {
+    sound.play();
+    syncMusicUI();
+    showToast('🎵', `正在播放：${sound.getTrackLabel()}`);
+  }
+});
+
+btnMusicToggle.addEventListener('click', () => {
+  const playing = sound.toggleMusic();
+  syncMusicUI();
+  showToast('🎵', playing ? `继续播放：${sound.getTrackLabel()}` : '已暂停背景音乐');
+});
+
+musicTrackBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const trackId = btn.dataset.track;
+    if (trackId === 'custom') {
+      if (sound.customObjectUrl) {
+        sound.currentTrackId = 'custom';
+        sound.play();
+        syncMusicUI();
+        showToast('🎵', `已切换本地音乐：${sound.getTrackLabel()}`);
+      }
+      return;
+    }
+    sound.selectBuiltinTrack(trackId);
+    syncMusicUI();
+    showToast('🎵', `已切换背景音乐：${sound.getTrackLabel()}`);
+  });
+});
+
+musicUpload.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const name = sound.loadCustomFile(file);
+  customTrackNameEl.textContent = `🎵 ${name}`;
+  customTrackRow.classList.remove('hidden');
+  syncMusicUI();
+  showToast('🎶', `已更换本地音乐：${name}`);
+  musicUpload.value = '';
+});
+
+// Close music popover when clicking outside
+document.addEventListener('click', (e) => {
+  if (!musicPopover.classList.contains('hidden') && !musicPopover.contains(e.target) && !btnAudio.contains(e.target)) {
+    musicPopover.classList.add('hidden');
+  }
 });
 
 // 6. Clean Recording Mode for Douyin filming
@@ -378,11 +442,15 @@ window.addEventListener('keydown', (e) => {
   } else if (key === '6') {
     triggerLoveAction();
   } else if (key === 'escape') {
+    musicPopover.classList.add('hidden');
     scene.unfocusCard();
     if (document.body.classList.contains('clean-mode')) setCleanMode(false);
   } else if (key === 'h') {
+    musicPopover.classList.add('hidden');
     setCleanMode(!document.body.classList.contains('clean-mode'));
   } else if (key === 'm') {
-    btnAudio.click();
+    const playing = sound.toggleMusic();
+    syncMusicUI();
+    showToast('🎵', playing ? `正在播放：${sound.getTrackLabel()}` : '已暂停背景音乐');
   }
 });

@@ -66,13 +66,13 @@
             <input id="photo-upload" type="file" accept="image/*" multiple hidden />
           </label>
 
-          <button id="btn-audio" class="action-btn" type="button" title="圣诞八音盒音乐 (M)">
+          <button id="btn-audio" class="action-btn" type="button" title="背景音乐 / 更换音乐 (M)">
             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M9 18V5l12-2v13" />
               <circle cx="6" cy="18" r="3" />
               <circle cx="18" cy="16" r="3" />
             </svg>
-            <span id="btn-audio-label">八音盒</span>
+            <span id="btn-audio-label">音乐</span>
           </button>
 
           <button id="btn-clean" class="action-btn" type="button" title="纯净录屏模式，适合拍摄抖音 (快捷键 H)">
@@ -83,6 +83,39 @@
           </button>
         </div>
       </header>
+
+      <!-- Sleek Background Music Switcher Popover -->
+      <section id="music-popover" class="music-popover hidden" aria-label="背景音乐选择">
+        <div class="music-pop-head">
+          <span class="music-pop-title">背景音乐 · BGM</span>
+          <button id="btn-music-toggle" class="music-toggle-pill" type="button">播放</button>
+        </div>
+        <div class="music-track-list">
+          <button class="music-track-btn is-active" data-track="jingle_bells" type="button">
+            <span class="track-dot"></span>
+            <span class="track-name">🔔 Jingle Bells · 铃儿响叮当</span>
+            <span class="track-tag">默认</span>
+          </button>
+          <button class="music-track-btn" data-track="merry_xmas" type="button">
+            <span class="track-dot"></span>
+            <span class="track-name">🎄 We Wish You a Merry Christmas</span>
+          </button>
+          <button class="music-track-btn" data-track="silent_night" type="button">
+            <span class="track-dot"></span>
+            <span class="track-name">🌙 Silent Night · 平安夜</span>
+          </button>
+          <button id="custom-track-row" class="music-track-btn hidden" data-track="custom" type="button">
+            <span class="track-dot"></span>
+            <span id="custom-track-name" class="track-name">🎵 本地音乐</span>
+            <span class="track-tag">本地</span>
+          </button>
+        </div>
+        <label class="music-upload-btn" for="music-upload">
+          <span>📂 更换本地音乐 (MP3 / M4A)</span>
+          <small>仅本机播放 · 不上传服务器</small>
+          <input id="music-upload" type="file" accept="audio/*" hidden />
+        </label>
+      </section>
 
       <!-- Live Gesture Feedback Toast -->
       <div id="gesture-toast" class="gesture-toast" role="status" aria-live="polite">

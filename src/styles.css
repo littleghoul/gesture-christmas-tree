@@ -288,6 +288,154 @@ body.clean-mode .hud * {
   flex-shrink: 0;
 }
 
+/* Background Music Switcher Popover */
+.music-popover {
+  position: fixed;
+  top: 72px;
+  right: 28px;
+  width: 282px;
+  padding: 12px;
+  border-radius: 18px;
+  background: rgba(7, 13, 24, 0.88);
+  border: 1px solid rgba(250, 227, 176, 0.34);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.62);
+  pointer-events: auto;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.music-popover.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px) scale(0.97);
+}
+
+.music-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(250, 227, 176, 0.14);
+}
+
+.music-pop-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--gold-bright);
+}
+
+.music-toggle-pill {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 227, 176, 0.42);
+  background: rgba(217, 164, 65, 0.2);
+  color: var(--ivory);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.music-toggle-pill:hover {
+  background: rgba(217, 164, 65, 0.36);
+}
+
+.music-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.music-track-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--ivory);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.music-track-btn.hidden {
+  display: none;
+}
+
+.music-track-btn:hover {
+  background: rgba(250, 227, 176, 0.1);
+}
+
+.music-track-btn.is-active {
+  background: rgba(217, 164, 65, 0.2);
+  border-color: rgba(250, 227, 176, 0.45);
+  color: var(--gold-bright);
+}
+
+.track-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  flex-shrink: 0;
+}
+
+.music-track-btn.is-active .track-dot {
+  background: var(--gold-bright);
+  box-shadow: 0 0 8px var(--gold-bright);
+}
+
+.track-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.track-tag {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(250, 227, 176, 0.14);
+  color: var(--gold-bright);
+  flex-shrink: 0;
+}
+
+.music-upload-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px dashed rgba(250, 227, 176, 0.36);
+  background: rgba(217, 164, 65, 0.08);
+  color: var(--gold-bright);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.music-upload-btn:hover {
+  background: rgba(217, 164, 65, 0.18);
+  border-color: var(--gold-bright);
+}
+
+.music-upload-btn small {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
 /* Gesture Toast */
 .gesture-toast {
   position: fixed;
@@ -750,6 +898,13 @@ body.clean-mode .hud * {
     top: calc(122px + env(safe-area-inset-top));
     width: min(320px, calc(100vw - 28px));
     padding: 11px 13px;
+  }
+
+  .music-popover {
+    top: calc(122px + env(safe-area-inset-top));
+    right: 14px;
+    left: 14px;
+    width: auto;
   }
 
   .focus-hint {

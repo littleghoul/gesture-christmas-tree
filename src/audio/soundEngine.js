@@ -1,15 +1,59 @@
-// Procedural Web Audio Christmas Music Box & Gesture SFX Engine
-// Zero external audio dependencies — plays smoothly on any browser after user gesture.
+// Procedural Web Audio Christmas Music Box (3 Built-in Classics, Default: Jingle Bells)
+// + 100% Browser-Local Custom Audio File Player (zero server upload) + Gesture SFX
 
-const MELODY = [
-  // "We Wish You a Merry Christmas" music-box celesta sequence (MIDI, beats)
-  [62, 1], [67, 1], [67, 0.5], [69, 0.5], [67, 0.5], [66, 0.5],
-  [64, 1], [64, 1], [64, 1], [69, 1], [69, 0.5], [71, 0.5], [69, 0.5], [67, 0.5],
-  [66, 1], [62, 1], [62, 1], [71, 1], [71, 0.5], [72, 0.5], [71, 0.5], [69, 0.5],
-  [67, 1], [64, 1], [62, 0.5], [62, 0.5], [64, 1], [69, 1], [66, 1], [67, 2],
-  // Sparkling gentle arpeggio bridge
-  [74, 1], [71, 1], [67, 1], [69, 1], [71, 1], [74, 1], [79, 2],
-];
+const BUILTIN_TRACKS = {
+  jingle_bells: {
+    id: 'jingle_bells',
+    name: 'Jingle Bells · 铃儿响叮当',
+    tempoMs: 300,
+    // Iconic chorus + joyful bridge in C major (MIDI, beats, optional bass MIDI)
+    notes: [
+      // "Jingle bells, jingle bells, jingle all the way"
+      [64, 1, 48], [64, 1], [64, 2, 55],
+      [64, 1, 48], [64, 1], [64, 2, 55],
+      [64, 1, 48], [67, 1], [60, 1.5, 52], [62, 0.5], [64, 4, 48],
+      // "Oh what fun it is to ride in a one-horse open sleigh"
+      [65, 1, 53], [65, 1], [65, 1.5], [65, 0.5],
+      [65, 1, 48], [64, 1], [64, 1], [64, 0.5], [64, 0.5],
+      [64, 1, 50], [62, 1], [62, 1], [64, 1], [62, 2, 55], [67, 2, 55],
+      // Repeat chorus ending with triumphant tonic resolve!
+      [64, 1, 48], [64, 1], [64, 2, 55],
+      [64, 1, 48], [64, 1], [64, 2, 55],
+      [64, 1, 48], [67, 1], [60, 1.5, 52], [62, 0.5], [64, 4, 48],
+      [65, 1, 53], [65, 1], [65, 1.5], [65, 0.5],
+      [65, 1, 48], [64, 1], [64, 1], [64, 0.5], [64, 0.5],
+      [67, 1, 55], [67, 1], [65, 1], [62, 1], [60, 4, 48],
+    ],
+  },
+  merry_xmas: {
+    id: 'merry_xmas',
+    name: 'We Wish You a Merry Christmas',
+    tempoMs: 410,
+    notes: [
+      [62, 1, 50], [67, 1, 55], [67, 0.5], [69, 0.5], [67, 0.5], [66, 0.5],
+      [64, 1, 52], [64, 1], [64, 1], [69, 1, 57], [69, 0.5], [71, 0.5], [69, 0.5], [67, 0.5],
+      [66, 1, 50], [62, 1], [62, 1], [71, 1, 55], [71, 0.5], [72, 0.5], [71, 0.5], [69, 0.5],
+      [67, 1, 52], [64, 1], [62, 0.5], [62, 0.5], [64, 1, 48], [69, 1, 50], [66, 1, 50], [67, 2.5, 55],
+      [74, 1, 55], [71, 1], [67, 1], [69, 1, 50], [71, 1], [74, 1], [79, 2.5, 55],
+    ],
+  },
+  silent_night: {
+    id: 'silent_night',
+    name: 'Silent Night · 平安夜',
+    tempoMs: 460,
+    notes: [
+      [67, 1.5, 48], [69, 0.5], [67, 1], [64, 3, 52],
+      [67, 1.5, 48], [69, 0.5], [67, 1], [64, 3, 52],
+      [74, 2, 55], [74, 1], [71, 3, 55],
+      [72, 2, 48], [72, 1], [67, 3, 52],
+      [69, 2, 53], [69, 1], [72, 1.5, 53], [71, 0.5], [69, 1],
+      [67, 1.5, 48], [69, 0.5], [67, 1], [64, 3, 52],
+      [74, 2, 55], [74, 1], [77, 1.5, 55], [74, 0.5], [71, 1],
+      [72, 3, 48], [76, 3, 52],
+      [72, 1.5, 48], [67, 0.5], [64, 1], [67, 1.5, 55], [65, 0.5], [62, 1], [60, 4, 48],
+    ],
+  },
+};
 
 function midiToFreq(midi) {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -19,8 +63,16 @@ export class SoundEngine {
   constructor() {
     this.ctx = null;
     this.musicPlaying = false;
+    this.currentTrackId = 'jingle_bells'; // Default: Jingle Bells!
     this.stepIndex = 0;
     this.timerId = null;
+
+    // Local custom audio player (100% browser-local blob URL)
+    this.customAudio = new Audio();
+    this.customAudio.loop = true;
+    this.customAudio.volume = 0.72;
+    this.customObjectUrl = null;
+    this.customTrackName = null;
   }
 
   _ensureContext() {
@@ -33,30 +85,83 @@ export class SoundEngine {
     }
   }
 
-  toggleMusic() {
-    this._ensureContext();
-    if (this.musicPlaying) {
-      this.musicPlaying = false;
-      clearTimeout(this.timerId);
-      return false;
+  getTrackLabel() {
+    if (this.currentTrackId === 'custom' && this.customTrackName) {
+      return this.customTrackName;
     }
-    this.musicPlaying = true;
-    this._scheduleNextNote();
+    return BUILTIN_TRACKS[this.currentTrackId]?.name || 'Jingle Bells';
+  }
+
+  play() {
+    this._ensureContext();
+    if (this.currentTrackId === 'custom' && this.customObjectUrl) {
+      clearTimeout(this.timerId);
+      this.customAudio.play().catch(() => {});
+      this.musicPlaying = true;
+      return true;
+    }
+
+    this.customAudio.pause();
+    if (!this.musicPlaying) {
+      this.musicPlaying = true;
+      this._scheduleNextNote();
+    }
     return true;
   }
 
+  pause() {
+    this.musicPlaying = false;
+    clearTimeout(this.timerId);
+    this.customAudio.pause();
+    return false;
+  }
+
+  toggleMusic() {
+    if (this.musicPlaying) {
+      return this.pause();
+    }
+    return this.play();
+  }
+
+  selectBuiltinTrack(trackId) {
+    if (!BUILTIN_TRACKS[trackId]) return;
+    this.currentTrackId = trackId;
+    this.stepIndex = 0;
+    clearTimeout(this.timerId);
+    this.customAudio.pause();
+    this.musicPlaying = false;
+    return this.play();
+  }
+
+  loadCustomFile(file) {
+    if (this.customObjectUrl) {
+      URL.revokeObjectURL(this.customObjectUrl);
+    }
+    this.customObjectUrl = URL.createObjectURL(file);
+    this.customTrackName = file.name.replace(/\.[^/.]+$/, '').slice(0, 22) || '本地自定义音乐';
+    this.customAudio.src = this.customObjectUrl;
+    this.currentTrackId = 'custom';
+    clearTimeout(this.timerId);
+    this.musicPlaying = false;
+    this.play();
+    return this.customTrackName;
+  }
+
   _scheduleNextNote() {
-    if (!this.musicPlaying) return;
-    const [midi, beats] = MELODY[this.stepIndex % MELODY.length];
+    if (!this.musicPlaying || this.currentTrackId === 'custom') return;
+    const track = BUILTIN_TRACKS[this.currentTrackId] || BUILTIN_TRACKS.jingle_bells;
+    const entry = track.notes[this.stepIndex % track.notes.length];
     this.stepIndex++;
 
-    this._playMusicBoxTone(midiToFreq(midi), 0.11, 1.35);
-    // Soft lower harmony every 4th step
-    if (this.stepIndex % 4 === 1) {
-      this._playMusicBoxTone(midiToFreq(midi - 12), 0.055, 1.8);
+    const [midi, beats, bassMidi] = entry;
+    const durSec = Math.max(0.55, (beats * track.tempoMs) / 1000 + 0.45);
+    this._playMusicBoxTone(midiToFreq(midi), 0.115, durSec);
+
+    if (bassMidi) {
+      this._playMusicBoxTone(midiToFreq(bassMidi), 0.055, durSec + 0.55);
     }
 
-    const ms = beats * 430;
+    const ms = beats * track.tempoMs;
     this.timerId = setTimeout(() => this._scheduleNextNote(), ms);
   }
 
@@ -106,7 +211,6 @@ export class SoundEngine {
     this._ensureContext();
     const now = this.ctx.currentTime;
 
-    // Gentle magical chime + warm soft boom
     const boom = this.ctx.createOscillator();
     const boomGain = this.ctx.createGain();
     boom.type = 'sine';
@@ -119,7 +223,6 @@ export class SoundEngine {
     boom.start(now);
     boom.stop(now + 0.48);
 
-    // High crystalline sparkles
     [86, 91, 95, 98].forEach((m, i) => {
       setTimeout(() => {
         this._playMusicBoxTone(midiToFreq(m), 0.05, 0.65);
@@ -129,7 +232,6 @@ export class SoundEngine {
 
   playSleighBells() {
     this._ensureContext();
-    // Crisp crystalline jingle bells rhythm ("Jingle bells, jingle bells!")
     const pattern = [
       [88, 0], [93, 20], [88, 130], [93, 150], [88, 260], [93, 280],
       [91, 460], [95, 480], [91, 590], [95, 610], [98, 760],
