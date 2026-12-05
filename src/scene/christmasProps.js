@@ -25,6 +25,26 @@ function createCandyStripeTexture() {
   return tex;
 }
 
+function createHeartGeometry(scale = 0.24) {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.25);
+  shape.bezierCurveTo(0, 0.55, -0.5, 0.55, -0.5, 0.15);
+  shape.bezierCurveTo(-0.5, -0.25, 0, -0.45, 0, -0.68);
+  shape.bezierCurveTo(0, -0.45, 0.5, -0.25, 0.5, 0.15);
+  shape.bezierCurveTo(0.5, 0.55, 0, 0.55, 0, 0.25);
+
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.18,
+    bevelEnabled: true,
+    bevelThickness: 0.08,
+    bevelSize: 0.06,
+    bevelSegments: 3,
+  });
+  geom.center();
+  geom.scale(scale, scale, scale);
+  return geom;
+}
+
 function createGiftBox(size, boxColor, ribbonColor) {
   const group = new THREE.Group();
   const [w, h, d] = size;
@@ -43,7 +63,6 @@ function createGiftBox(size, boxColor, ribbonColor) {
     emissive: new THREE.Color(ribbonColor).multiplyScalar(0.22),
   });
 
-  // Main body + slightly overhanging lid for authentic gift silhouette
   const body = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.82, d), boxMat);
   body.position.y = h * 0.41;
   group.add(body);
@@ -52,7 +71,6 @@ function createGiftBox(size, boxColor, ribbonColor) {
   lid.position.y = h * 0.89;
   group.add(lid);
 
-  // Crossed satin ribbons
   const ribW = Math.min(w, d) * 0.16;
   const r1 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.075, h * 1.02, ribW), ribbonMat);
   r1.position.y = h * 0.51;
@@ -62,7 +80,6 @@ function createGiftBox(size, boxColor, ribbonColor) {
   r2.position.y = h * 0.51;
   group.add(r2);
 
-  // Sculpted double-loop bow on top
   const bowGeom = new THREE.TorusGeometry(ribW * 1.05, ribW * 0.28, 10, 18);
   const bow1 = new THREE.Mesh(bowGeom, ribbonMat);
   bow1.position.set(-ribW * 0.72, h * 1.04, 0);
@@ -81,10 +98,117 @@ function createGiftBox(size, boxColor, ribbonColor) {
   return group;
 }
 
+function createHeroOpeningGiftBox() {
+  // Dramatic luxury velvet-and-gold hero gift box with hinged opening lid & inner golden light beam!
+  const root = new THREE.Group();
+  const w = 1.95;
+  const h = 1.55;
+  const d = 1.95;
+
+  const velvetMat = new THREE.MeshStandardMaterial({
+    color: 0xc21833,
+    roughness: 0.28,
+    metalness: 0.22,
+    emissive: 0x4a0612,
+    emissiveIntensity: 0.45,
+  });
+
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: 0xffdf85,
+    roughness: 0.16,
+    metalness: 0.92,
+    emissive: 0x7a500d,
+    emissiveIntensity: 0.48,
+  });
+
+  // Hollow-looking base box + glowing golden interior core
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.82, d), velvetMat);
+  body.position.y = h * 0.41;
+  root.add(body);
+
+  const ribW = 0.28;
+  const bodyRib1 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.015, h * 0.83, ribW), goldMat);
+  bodyRib1.position.y = h * 0.41;
+  root.add(bodyRib1);
+
+  const bodyRib2 = new THREE.Mesh(new THREE.BoxGeometry(ribW, h * 0.83, d * 1.015), goldMat);
+  bodyRib2.position.y = h * 0.41;
+  root.add(bodyRib2);
+
+  // Glowing golden light core & upward beam cone inside the gift box
+  const innerCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xfff0b8,
+    transparent: true,
+    opacity: 0,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const innerCore = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.86, d * 0.86), innerCoreMat);
+  innerCore.rotation.x = -Math.PI / 2;
+  innerCore.position.y = h * 0.83;
+  root.add(innerCore);
+
+  const beamGeom = new THREE.ConeGeometry(2.1, 4.6, 24, 1, true);
+  beamGeom.translate(0, 2.3, 0);
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xffdf8c,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const lightBeam = new THREE.Mesh(beamGeom, beamMat);
+  lightBeam.position.y = h * 0.72;
+  lightBeam.rotation.x = Math.PI; // inverted cone widening upward? No, flip Y:
+  lightBeam.rotation.x = 0;
+  lightBeam.scale.set(1, -1, 1);
+  lightBeam.position.y = h * 0.78 + 4.6;
+  root.add(lightBeam);
+
+  // Hinged lid pivot at the back edge (-d/2) so it flips open toward the back!
+  const lidPivot = new THREE.Group();
+  lidPivot.position.set(0, h * 0.84, -d * 0.52);
+
+  const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 1.08, h * 0.24, d * 1.08), velvetMat);
+  lidMesh.position.set(0, h * 0.12, d * 0.52);
+  lidPivot.add(lidMesh);
+
+  const lidRib1 = new THREE.Mesh(new THREE.BoxGeometry(w * 1.095, h * 0.255, ribW), goldMat);
+  lidRib1.position.set(0, h * 0.12, d * 0.52);
+  lidPivot.add(lidRib1);
+
+  const lidRib2 = new THREE.Mesh(new THREE.BoxGeometry(ribW, h * 0.255, d * 1.095), goldMat);
+  lidRib2.position.set(0, h * 0.12, d * 0.52);
+  lidPivot.add(lidRib2);
+
+  // Lush 4-loop ribbon bow mounted on lid
+  const bowGeom = new THREE.TorusGeometry(0.32, 0.085, 12, 22);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const loop = new THREE.Mesh(bowGeom, goldMat);
+    loop.position.set(Math.cos(a) * 0.22, h * 0.32, d * 0.52 + Math.sin(a) * 0.22);
+    loop.rotation.set(0.45, -a, 0.55);
+    lidPivot.add(loop);
+  }
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), goldMat);
+  knot.position.set(0, h * 0.28, d * 0.52);
+  lidPivot.add(knot);
+
+  root.add(lidPivot);
+
+  const boxLight = new THREE.PointLight(0xffd778, 0, 16, 1.5);
+  boxLight.position.set(0, h * 1.15, 0);
+  root.add(boxLight);
+
+  root.userData = { lidPivot, innerCoreMat, beamMat, boxLight };
+  root.visible = false;
+  return root;
+}
+
 function createPeaceApple(scale = 1) {
   const group = new THREE.Group();
 
-  // Lathe profile for realistic plump apple with top/bottom dimples
   const pts = [
     new THREE.Vector2(0.0, -0.24),
     new THREE.Vector2(0.11, -0.26),
@@ -102,10 +226,8 @@ function createPeaceApple(scale = 1) {
     emissive: 0x450610,
     emissiveIntensity: 0.42,
   });
-  const body = new THREE.Mesh(appleGeom, appleMat);
-  group.add(body);
+  group.add(new THREE.Mesh(appleGeom, appleMat));
 
-  // Curved wooden stem
   const stem = new THREE.Mesh(
     new THREE.CylinderGeometry(0.018, 0.024, 0.14, 8),
     new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.7 })
@@ -114,7 +236,6 @@ function createPeaceApple(scale = 1) {
   stem.rotation.z = -0.22;
   group.add(stem);
 
-  // Glossy emerald leaf
   const leaf = new THREE.Mesh(
     new THREE.SphereGeometry(0.085, 10, 8),
     new THREE.MeshStandardMaterial({
@@ -130,7 +251,6 @@ function createPeaceApple(scale = 1) {
   leaf.rotation.set(0.2, 0.3, -0.35);
   group.add(leaf);
 
-  // Delicate gold greeting ring collar
   const collar = new THREE.Mesh(
     new THREE.TorusGeometry(0.055, 0.01, 8, 16),
     new THREE.MeshStandardMaterial({ color: 0xf6d37c, metalness: 0.92, roughness: 0.16 })
@@ -166,28 +286,23 @@ function createChristmasStocking(scale = 1) {
     roughness: 0.2,
   });
 
-  // Leg shaft
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.13, 0.44, 14), velvetRed);
   shaft.position.y = 0.02;
   group.add(shaft);
 
-  // Fluffy white top cuff
   const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.172, 0.165, 0.14, 16), creamFur);
   cuff.position.y = 0.25;
   group.add(cuff);
 
-  // Gold ribbon ring under cuff
   const band = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.014, 8, 18), goldTrim);
   band.rotation.x = Math.PI / 2;
   band.position.y = 0.17;
   group.add(band);
 
-  // Rounded heel
   const heel = new THREE.Mesh(new THREE.SphereGeometry(0.142, 12, 12), velvetRed);
   heel.position.set(0, -0.2, 0);
   group.add(heel);
 
-  // Curved foot & golden toe cap
   const foot = new THREE.Mesh(new THREE.CapsuleGeometry(0.118, 0.18, 8, 12), velvetRed);
   foot.rotation.z = Math.PI / 2 - 0.15;
   foot.position.set(0.13, -0.23, 0);
@@ -198,7 +313,6 @@ function createChristmasStocking(scale = 1) {
   toe.position.set(0.25, -0.25, 0);
   group.add(toe);
 
-  // Small gold hanging loop
   const loop = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.011, 8, 14), goldTrim);
   loop.position.set(-0.12, 0.33, 0);
   group.add(loop);
@@ -255,32 +369,27 @@ function createReindeer({ champagne = false, rudolph = true } = {}) {
     emissiveIntensity: 0.3,
   });
 
-  // Torso
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.54, 10, 16), coatMat);
   body.rotation.z = Math.PI / 2;
   body.position.y = 0.68;
   group.add(body);
 
-  // Graceful neck
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.42, 12), coatMat);
   neck.position.set(0.36, 0.95, 0);
   neck.rotation.z = -0.35;
   group.add(neck);
 
-  // Festive red collar/scarf
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.042, 10, 18), scarfMat);
   collar.rotation.x = Math.PI / 2;
   collar.rotation.y = 0.3;
   collar.position.set(0.32, 0.86, 0);
   group.add(collar);
 
-  // Head & snout
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 14), coatMat);
   head.scale.set(1.35, 0.95, 0.88);
   head.position.set(0.5, 1.15, 0);
   group.add(head);
 
-  // Glowing Rudolph ruby nose
   const nose = new THREE.Mesh(
     new THREE.SphereGeometry(0.048, 12, 12),
     new THREE.MeshStandardMaterial({
@@ -293,14 +402,12 @@ function createReindeer({ champagne = false, rudolph = true } = {}) {
   nose.position.set(0.7, 1.14, 0);
   group.add(nose);
 
-  // Ears
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.14, 8), coatMat);
     ear.position.set(0.41, 1.25, side * 0.12);
     ear.rotation.set(side * 0.45, 0, 0.45);
     group.add(ear);
 
-    // Sculpted branched golden antlers
     const mainAntler = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.022, 0.46, 8), antlerMat);
     mainAntler.position.set(0.42, 1.44, side * 0.1);
     mainAntler.rotation.set(side * 0.34, 0, 0.28);
@@ -317,12 +424,10 @@ function createReindeer({ champagne = false, rudolph = true } = {}) {
     group.add(tine2);
   }
 
-  // Little fluffy tail
   const tail = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), coatMat);
   tail.position.set(-0.46, 0.76, 0);
   group.add(tail);
 
-  // 4 articulated legs for subtle galloping animation
   const legs = [];
   const legPositions = [
     [0.24, 0.36, 0.12],
@@ -370,13 +475,11 @@ function createSantaClaus() {
   });
   const beltMat = new THREE.MeshStandardMaterial({ color: 0x1a1414, roughness: 0.4 });
 
-  // Plump coat torso
   const torso = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), redSuit);
   torso.scale.set(1.0, 1.15, 0.95);
   torso.position.y = 0.32;
   group.add(torso);
 
-  // Black belt & gold buckle
   const belt = new THREE.Mesh(new THREE.TorusGeometry(0.265, 0.04, 8, 20), beltMat);
   belt.rotation.x = Math.PI / 2;
   belt.position.y = 0.26;
@@ -386,24 +489,20 @@ function createSantaClaus() {
   buckle.position.set(0.26, 0.26, 0);
   group.add(buckle);
 
-  // White coat fur collar
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.052, 10, 18), whiteFur);
   collar.rotation.x = Math.PI / 2;
   collar.position.y = 0.58;
   group.add(collar);
 
-  // Head
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 16, 16), skinMat);
   head.position.y = 0.72;
   group.add(head);
 
-  // Lush white beard
   const beard = new THREE.Mesh(new THREE.ConeGeometry(0.155, 0.24, 14), whiteFur);
   beard.rotation.x = Math.PI;
   beard.position.set(0.08, 0.59, 0);
   group.add(beard);
 
-  // Santa hat + fluffy trim + pom-pom
   const hatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.044, 10, 18), whiteFur);
   hatBrim.rotation.x = Math.PI / 2;
   hatBrim.position.y = 0.84;
@@ -418,7 +517,6 @@ function createSantaClaus() {
   pom.position.set(-0.14, 1.17, 0);
   group.add(pom);
 
-  // Cheerful waving right arm
   const armPivot = new THREE.Group();
   armPivot.position.set(0.04, 0.52, 0.22);
   const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.24, 8, 10), redSuit);
@@ -449,10 +547,9 @@ function createSantaSleighSquadron() {
     metalness: 0.92,
     roughness: 0.16,
     emissive: 0x6b470c,
-    emissiveIntensity: 0.38,
+    emissiveIntensity: 0.42,
   });
 
-  // Sleigh body
   const sleigh = new THREE.Group();
   const hull = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.42, 0.78), sleighRed);
   hull.position.y = 0.34;
@@ -467,7 +564,6 @@ function createSantaSleighSquadron() {
   goldRail.position.y = 0.56;
   sleigh.add(goldRail);
 
-  // Curved golden runners
   for (const side of [-1, 1]) {
     const runnerCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.85, 0.04, side * 0.42),
@@ -479,12 +575,10 @@ function createSantaSleighSquadron() {
     sleigh.add(runner);
   }
 
-  // Santa Claus seated in sleigh
   const santa = createSantaClaus();
   santa.position.set(0.08, 0.34, 0);
   sleigh.add(santa);
 
-  // Gift sack + mini gifts behind Santa
   const gift1 = createGiftBox([0.32, 0.32, 0.32], 0x1e845c, 0xfad782);
   gift1.position.set(-0.36, 0.52, 0.15);
   gift1.rotation.y = 0.4;
@@ -497,18 +591,16 @@ function createSantaSleighSquadron() {
 
   root.add(sleigh);
 
-  // Twin luminous golden Reindeer pulling the sleigh!
   const deer1 = createReindeer({ champagne: true, rudolph: true });
-  deer1.scale.setScalar(0.82);
+  deer1.scale.setScalar(0.84);
   deer1.position.set(2.05, -0.04, 0.34);
   root.add(deer1);
 
   const deer2 = createReindeer({ champagne: true, rudolph: false });
-  deer2.scale.setScalar(0.82);
+  deer2.scale.setScalar(0.84);
   deer2.position.set(2.05, -0.04, -0.34);
   root.add(deer2);
 
-  // Glowing golden reins connecting sleigh to reindeer
   for (const side of [-1, 1]) {
     const reinCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.55, 0.62, side * 0.22),
@@ -519,8 +611,7 @@ function createSantaSleighSquadron() {
     root.add(rein);
   }
 
-  // Warm lantern point light carried by Santa's sleigh
-  const sleighLight = new THREE.PointLight(0xffd785, 2.6, 12, 1.5);
+  const sleighLight = new THREE.PointLight(0xffd785, 3.2, 14, 1.5);
   sleighLight.position.set(1.2, 0.9, 0);
   root.add(sleighLight);
 
@@ -533,10 +624,12 @@ export class ChristmasPropsSystem {
   constructor(worldPivot, scene) {
     this.worldPivot = worldPivot;
     this.scene = scene;
-    this.props = []; // morphable props attached to worldPivot
+    this.props = [];
     this.blessingPulse = 0;
 
     this.stripeTex = createCandyStripeTexture();
+    this.heartGeom = createHeartGeometry(0.42);
+    this.eruptionItems = []; // live 3D hearts, mini gifts, peace apples & stars erupting from Hero Gift Box or dropped by Santa!
 
     this._buildGiftBoxes();
     this._buildPeaceApples();
@@ -545,6 +638,7 @@ export class ChristmasPropsSystem {
     this._buildCompanionReindeer();
     this._buildFlyingSantaSleigh();
     this._buildSleighTrail();
+    this._buildHeroGiftSpectacle();
   }
 
   _registerProp(mesh, treePos, galaxyPos, baseRotY = 0, baseScale = 1, kind = 'prop') {
@@ -581,24 +675,15 @@ export class ChristmasPropsSystem {
 
     configs.forEach((cfg, i) => {
       const box = createGiftBox(cfg.size, cfg.col, cfg.rib);
-      const treePos = new THREE.Vector3(
-        Math.cos(cfg.a) * cfg.r,
-        -5.82,
-        Math.sin(cfg.a) * cfg.r
-      );
+      const treePos = new THREE.Vector3(Math.cos(cfg.a) * cfg.r, -5.82, Math.sin(cfg.a) * cfg.r);
       const gR = 11.4 + (i % 3) * 1.8;
       const gA = (i / configs.length) * Math.PI * 2;
-      const galaxyPos = new THREE.Vector3(
-        Math.cos(gA) * gR,
-        -4.4 + (i % 2) * 1.4,
-        Math.sin(gA) * gR
-      );
+      const galaxyPos = new THREE.Vector3(Math.cos(gA) * gR, -4.4 + (i % 2) * 1.4, Math.sin(gA) * gR);
       this._registerProp(box, treePos, galaxyPos, cfg.a + 0.5, 1.0, 'gift');
     });
   }
 
   _buildPeaceApples() {
-    // 9 glossy ruby Peace Apples (平安果) on boughs & beside gift boxes
     for (let i = 0; i < 9; i++) {
       const onBase = i < 3;
       const apple = createPeaceApple(onBase ? 1.18 : 0.88);
@@ -623,7 +708,6 @@ export class ChristmasPropsSystem {
   }
 
   _buildStockings() {
-    // 7 velvet Christmas stockings gently hanging from tree boughs
     for (let i = 0; i < 7; i++) {
       const stocking = createChristmasStocking(0.95);
       const hNorm = 0.18 + (i / 7) * 0.56;
@@ -632,17 +716,12 @@ export class ChristmasPropsSystem {
       const treePos = new THREE.Vector3(Math.cos(a) * r, -5.1 + hNorm * 10.1, Math.sin(a) * r);
 
       const gA = (i / 7) * Math.PI * 2 + 0.8;
-      const galaxyPos = new THREE.Vector3(
-        Math.cos(gA) * 13.0,
-        2.4 - (i % 2) * 4.6,
-        Math.sin(gA) * 13.0
-      );
+      const galaxyPos = new THREE.Vector3(Math.cos(gA) * 13.0, 2.4 - (i % 2) * 4.6, Math.sin(gA) * 13.0);
       this._registerProp(stocking, treePos, galaxyPos, -a + Math.PI / 2, 1.0, 'stocking');
     }
   }
 
   _buildCandyCanes() {
-    // 8 festive candy canes tucked among pine boughs
     for (let i = 0; i < 8; i++) {
       const cane = createCandyCane(this.stripeTex, 1.02);
       const hNorm = 0.22 + (i / 8) * 0.6;
@@ -651,17 +730,12 @@ export class ChristmasPropsSystem {
       const treePos = new THREE.Vector3(Math.cos(a) * r, -5.0 + hNorm * 10.0, Math.sin(a) * r);
 
       const gA = (i / 8) * Math.PI * 2 + 0.15;
-      const galaxyPos = new THREE.Vector3(
-        Math.cos(gA) * 11.8,
-        (i % 2 === 0 ? 3.8 : -2.2),
-        Math.sin(gA) * 11.8
-      );
+      const galaxyPos = new THREE.Vector3(Math.cos(gA) * 11.8, i % 2 === 0 ? 3.8 : -2.2, Math.sin(gA) * 11.8);
       this._registerProp(cane, treePos, galaxyPos, -a, 1.0, 'cane');
     }
   }
 
   _buildCompanionReindeer() {
-    // Two luxury champagne-gold sculptural reindeer standing gracefully beside the tree base
     const deerLeft = createReindeer({ champagne: true, rudolph: true });
     deerLeft.scale.setScalar(1.32);
     this._registerProp(
@@ -687,26 +761,27 @@ export class ChristmasPropsSystem {
 
   _buildFlyingSantaSleigh() {
     this.sleigh = createSantaSleighSquadron();
-    this.sleigh.scale.setScalar(1.08);
+    this.sleigh.scale.setScalar(1.0);
     this.scene.add(this.sleigh);
 
-    // High gentle orbit normally; swoops dramatically across foreground when Peace (✌️) is triggered!
-    this.sleighAngle = 0.4;
-    this.swoopTimer = 0; // > 0 means active dramatic Santa flyby!
-    this.swoopDuration = 5.6;
+    this.sleighAngle = 0.5;
+    this.spiralTimer = 0; // > 0 means active top-to-bottom spiral around the Christmas tree!
+    this.spiralDuration = 7.2;
+    this.spiralDropAccumulator = 0;
   }
 
   _buildSleighTrail() {
-    this.trailCount = 120;
+    // Extra-long golden stardust ribbon (220 particles) to clearly draw Santa's top-to-bottom spiral!
+    this.trailCount = 220;
     const positions = new Float32Array(this.trailCount * 3);
     const colors = new Float32Array(this.trailCount * 3);
-    const gold = new THREE.Color('#ffe299');
+    const gold = new THREE.Color('#ffda75');
     const warmWhite = new THREE.Color('#fff9e8');
 
     for (let i = 0; i < this.trailCount; i++) {
-      positions[i * 3 + 1] = -999; // hidden until sleigh moves
-      const fade = 1 - i / this.trailCount;
-      const c = gold.clone().lerp(warmWhite, fade * 0.5);
+      positions[i * 3 + 1] = -999;
+      const fade = Math.pow(1 - i / this.trailCount, 1.15);
+      const c = gold.clone().lerp(warmWhite, fade * 0.55);
       colors[i * 3] = c.r * fade;
       colors[i * 3 + 1] = c.g * fade;
       colors[i * 3 + 2] = c.b * fade;
@@ -717,10 +792,10 @@ export class ChristmasPropsSystem {
     geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     const mat = new THREE.PointsMaterial({
-      size: 0.32,
+      size: 0.36,
       vertexColors: true,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.94,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
@@ -731,30 +806,127 @@ export class ChristmasPropsSystem {
     this.trailHistory = Array.from({ length: this.trailCount }, () => new THREE.Vector3(0, -999, 0));
   }
 
+  _buildHeroGiftSpectacle() {
+    this.heroGift = createHeroOpeningGiftBox();
+    this.scene.add(this.heroGift);
+    this.heroGiftTimer = 0;
+    this.heroGiftDuration = 5.4;
+    this.heroGiftErupted = false;
+
+    this.eruptionGroup = new THREE.Group();
+    this.scene.add(this.eruptionGroup);
+  }
+
+  _spawnEruptionFountain(origin, count = 34, fromSanta = false) {
+    const heartMatRuby = new THREE.MeshStandardMaterial({
+      color: 0xff2e58,
+      emissive: 0xc21038,
+      emissiveIntensity: 0.9,
+      roughness: 0.18,
+      metalness: 0.35,
+    });
+    const heartMatRose = new THREE.MeshStandardMaterial({
+      color: 0xff85a8,
+      emissive: 0xb8325a,
+      emissiveIntensity: 0.72,
+      roughness: 0.2,
+      metalness: 0.45,
+    });
+    const starMatGold = new THREE.MeshStandardMaterial({
+      color: 0xffe28a,
+      emissive: 0xd99b26,
+      emissiveIntensity: 0.95,
+      metalness: 0.9,
+      roughness: 0.15,
+    });
+    const giftColors = [
+      [0xd61f38, 0xffe08a],
+      [0x1d8a5e, 0xffdf88],
+      [0xf0b443, 0xc21833],
+      [0x2a66a8, 0xfff0c4],
+    ];
+
+    for (let i = 0; i < count; i++) {
+      let mesh;
+      const roll = Math.random();
+
+      if (fromSanta) {
+        // Mini gifts & golden stars gently dropped by Santa as he spirals down the tree!
+        if (roll < 0.55) {
+          const [bc, rc] = giftColors[i % giftColors.length];
+          mesh = createGiftBox([0.38, 0.36, 0.38], bc, rc);
+        } else if (roll < 0.8) {
+          mesh = createPeaceApple(0.75);
+        } else {
+          mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), starMatGold);
+        }
+      } else {
+        // Dramatic Love 🤟 eruption: glowing 3D hearts + mini gift boxes + glossy peace apples + golden gems!
+        if (roll < 0.46) {
+          mesh = new THREE.Mesh(this.heartGeom, i % 2 === 0 ? heartMatRuby : heartMatRose);
+          mesh.scale.setScalar(0.85 + Math.random() * 0.75);
+        } else if (roll < 0.72) {
+          const [bc, rc] = giftColors[i % giftColors.length];
+          mesh = createGiftBox([0.46, 0.44, 0.46], bc, rc);
+        } else if (roll < 0.88) {
+          mesh = createPeaceApple(0.95);
+        } else {
+          mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), starMatGold);
+        }
+      }
+
+      mesh.position.copy(origin);
+      this.eruptionGroup.add(mesh);
+
+      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+      const horizSpeed = fromSanta ? 0.6 + Math.random() * 1.4 : 2.2 + Math.random() * 4.4;
+      const upSpeed = fromSanta ? -0.4 + Math.random() * 1.2 : 6.2 + Math.random() * 5.2;
+
+      this.eruptionItems.push({
+        mesh,
+        vel: new THREE.Vector3(Math.cos(angle) * horizSpeed, upSpeed, Math.sin(angle) * horizSpeed),
+        rotVel: new THREE.Vector3(
+          (Math.random() - 0.5) * 4.5,
+          (Math.random() - 0.5) * 5.5,
+          (Math.random() - 0.5) * 4.5
+        ),
+        age: 0,
+        life: fromSanta ? 2.6 + Math.random() * 0.8 : 3.6 + Math.random() * 1.1,
+        gravity: fromSanta ? 2.6 : 4.2,
+        baseScale: mesh.scale.x,
+      });
+    }
+  }
+
   triggerSantaFlyby() {
-    this.swoopTimer = this.swoopDuration;
+    // Start a full sweeping top-to-bottom spiral around the Christmas tree!
+    this.spiralTimer = this.spiralDuration;
+    this.spiralDropAccumulator = 0;
   }
 
   triggerBlessingBurst() {
+    // Launch the Hero 3D Opening Gift Box + Heart/Gift/Apple Eruption Fountain!
     this.blessingPulse = 1.0;
+    this.heroGiftTimer = this.heroGiftDuration;
+    this.heroGiftErupted = false;
+    this.heroGift.visible = true;
+    this.heroGift.position.set(0, -4.2, 6.2);
+    this.heroGift.scale.setScalar(0.01);
   }
 
   update(dt, elapsed, morph, isFocused) {
-    this.blessingPulse = Math.max(0, this.blessingPulse - dt * 0.42);
+    this.blessingPulse = Math.max(0, this.blessingPulse - dt * 0.35);
     const focusShrink = isFocused ? 0.58 : 1.0;
 
     // 1. Update morphable Christmas props (gifts, apples, stockings, candy canes, standing reindeer)
     const temp = new THREE.Vector3();
     for (const p of this.props) {
       temp.lerpVectors(p.treePos, p.galaxyPos, morph);
-
-      // Playful floating & joyful bounce on Love/Blessing gesture (🤟)
       const floatAmp = p.kind === 'gift' || p.kind === 'reindeer' ? morph * 0.35 : 0.06 + morph * 0.28;
       temp.y += Math.sin(elapsed * 1.45 + p.phase) * floatAmp;
 
       if (this.blessingPulse > 0.01 && (p.kind === 'gift' || p.kind === 'apple')) {
-        const jump = Math.abs(Math.sin(elapsed * 7.5 + p.phase)) * this.blessingPulse * 1.15;
-        temp.y += jump;
+        temp.y += Math.abs(Math.sin(elapsed * 7.5 + p.phase)) * this.blessingPulse * 0.7;
       }
 
       p.currentPos.lerp(temp, 1 - Math.exp(-dt * 4.0));
@@ -763,8 +935,7 @@ export class ChristmasPropsSystem {
       const scaleFactor =
         p.baseScale *
         (p.kind === 'gift' || p.kind === 'reindeer' ? 1 - morph * 0.18 : 1 - morph * 0.1) *
-        focusShrink *
-        (1 + this.blessingPulse * (p.kind === 'gift' || p.kind === 'apple' ? 0.16 : 0.04));
+        focusShrink;
       p.mesh.scale.setScalar(scaleFactor);
 
       if (p.kind === 'stocking' || p.kind === 'cane') {
@@ -773,59 +944,82 @@ export class ChristmasPropsSystem {
       } else if (p.kind === 'apple') {
         p.mesh.rotation.y = p.baseRotY + elapsed * (0.4 + this.blessingPulse * 2.5);
       } else if (p.kind === 'gift') {
-        p.mesh.rotation.y = p.baseRotY + morph * Math.sin(elapsed * 0.6 + p.phase) * 0.4 + this.blessingPulse * 0.6;
+        p.mesh.rotation.y = p.baseRotY + morph * Math.sin(elapsed * 0.6 + p.phase) * 0.4;
       }
     }
 
-    // 2. Update Flying Santa & Reindeer Sleigh
+    // 2. Update Flying Santa & Reindeer Sleigh — Top-to-Bottom Helical Spiral around the Christmas tree!
     let targetPos;
     let lookAhead;
+    const isSpiraling = this.spiralTimer > 0;
 
-    if (this.swoopTimer > 0) {
-      // Dramatic foreground flyby sweeping left-to-right in a lush golden arc!
-      this.swoopTimer = Math.max(0, this.swoopTimer - dt);
-      const u = 1 - this.swoopTimer / this.swoopDuration; // 0 -> 1
-      const nextU = Math.min(1, u + 0.02);
+    if (isSpiraling) {
+      this.spiralTimer = Math.max(0, this.spiralTimer - dt);
+      const u = 1 - this.spiralTimer / this.spiralDuration; // 0 -> 1
+      const nextU = Math.min(1, u + 0.012);
 
-      const evalArc = (t) =>
-        new THREE.Vector3(
-          THREE.MathUtils.lerp(-14.5, 14.5, t),
-          3.4 + Math.sin(t * Math.PI) * 3.0 + Math.sin(t * Math.PI * 3) * 0.35,
-          6.2 - Math.sin(t * Math.PI) * 3.8
-        );
+      // Spiral 1.35 full turns clockwise around the tree from above the star topper (+7.2) down to the gifts (-4.1),
+      // then gracefully soar back up into the starry night sky!
+      const evalSpiral = (t) => {
+        const startAngle = Math.PI * 0.35; // starts clearly visible in front-right upper sky
+        const totalTurns = Math.PI * 2 * 1.35;
+        const angle = startAngle - t * totalTurns;
 
-      targetPos = evalArc(u);
-      lookAhead = evalArc(nextU);
-      this.sleigh.scale.setScalar(1.22);
+        let y;
+        let r;
+        if (t < 0.84) {
+          // Smooth descent hugging the conical Christmas tree silhouette from top to bottom
+          const dNorm = t / 0.84;
+          const eased = dNorm * dNorm * (3 - 2 * dNorm);
+          y = THREE.MathUtils.lerp(7.1, -3.9, eased);
+          r = THREE.MathUtils.lerp(2.7, 6.7, eased) + Math.sin(dNorm * Math.PI * 3) * 0.25;
+        } else {
+          // Joyful climb back up to high patrol orbit
+          const cNorm = (t - 0.84) / 0.16;
+          const eased = cNorm * cNorm * (3 - 2 * cNorm);
+          y = THREE.MathUtils.lerp(-3.9, 5.4, eased);
+          r = THREE.MathUtils.lerp(6.7, 9.6, eased);
+        }
+
+        return new THREE.Vector3(Math.cos(angle) * r, y, Math.sin(angle) * r);
+      };
+
+      targetPos = evalSpiral(u);
+      lookAhead = evalSpiral(nextU);
+      this.sleigh.scale.setScalar(1.16);
+      this.sleighAngle = Math.atan2(targetPos.z, targetPos.x);
+
+      // Santa drops joyful mini gifts & apples down onto the tree while spiraling!
+      if (u > 0.08 && u < 0.82) {
+        this.spiralDropAccumulator += dt;
+        if (this.spiralDropAccumulator >= 0.42) {
+          this.spiralDropAccumulator = 0;
+          this._spawnEruptionFountain(this.sleigh.position.clone(), 2, true);
+        }
+      }
     } else {
-      // Serene high-sky circular sleigh patrol above the Christmas tree
-      this.sleighAngle += dt * 0.28;
-      const r = 9.8 + morph * 2.8;
+      // Gentle high-sky circular orbit above the tree
+      this.sleighAngle -= dt * 0.26;
+      const r = 9.4 + morph * 2.6;
       const evalOrbit = (ang) =>
-        new THREE.Vector3(
-          Math.cos(ang) * r,
-          5.6 + Math.sin(ang * 2) * 0.65,
-          Math.sin(ang) * r
-        );
+        new THREE.Vector3(Math.cos(ang) * r, 5.1 + Math.sin(ang * 2) * 0.55, Math.sin(ang) * r);
       targetPos = evalOrbit(this.sleighAngle);
-      lookAhead = evalOrbit(this.sleighAngle + 0.06);
-      this.sleigh.scale.setScalar(0.92 * focusShrink);
+      lookAhead = evalOrbit(this.sleighAngle - 0.06);
+      this.sleigh.scale.setScalar(0.88 * focusShrink);
     }
 
-    this.sleigh.position.lerp(targetPos, 1 - Math.exp(-dt * 5.0));
+    this.sleigh.position.lerp(targetPos, 1 - Math.exp(-dt * 6.5));
 
-    // Align sleigh +X forward vector cleanly along flight tangent
     const dir = lookAhead.clone().sub(targetPos).normalize();
     const yaw = Math.atan2(-dir.z, dir.x);
-    const pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.6, 0.6));
-    this.sleigh.rotation.set(0, yaw, pitch * 0.65);
+    const pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -0.58, 0.58));
+    this.sleigh.rotation.set(0, yaw, pitch * 0.72);
 
-    // Animate reindeer galloping legs + Santa waving cheerily!
-    const gallopSpeed = this.swoopTimer > 0 ? 11.5 : 6.2;
+    const gallopSpeed = isSpiraling ? 12.0 : 6.0;
     for (const deer of this.sleigh.userData.reindeers) {
       const legs = deer.userData.legs;
       if (legs && legs.length === 4) {
-        const swing = Math.sin(elapsed * gallopSpeed) * 0.58;
+        const swing = Math.sin(elapsed * gallopSpeed) * 0.6;
         legs[0].rotation.z = swing;
         legs[1].rotation.z = -swing * 0.85;
         legs[2].rotation.z = -swing;
@@ -834,14 +1028,14 @@ export class ChristmasPropsSystem {
     }
     const wavingArm = this.sleigh.userData.santa?.userData?.wavingArm;
     if (wavingArm) {
-      wavingArm.rotation.z = Math.sin(elapsed * (this.swoopTimer > 0 ? 9.5 : 4.2)) * 0.42;
+      wavingArm.rotation.z = Math.sin(elapsed * (isSpiraling ? 10.5 : 4.2)) * 0.45;
     }
 
-    // Update sparkling golden stardust trail behind sleigh
-    const tailPos = new THREE.Vector3(-0.85, 0.15, 0).applyMatrix4(this.sleigh.matrixWorld);
-    tailPos.x += (Math.random() - 0.5) * 0.22;
-    tailPos.y += (Math.random() - 0.5) * 0.22;
-    tailPos.z += (Math.random() - 0.5) * 0.22;
+    // Update long sparkling golden stardust trail behind sleigh
+    const tailPos = new THREE.Vector3(-0.9, 0.14, 0).applyMatrix4(this.sleigh.matrixWorld);
+    tailPos.x += (Math.random() - 0.5) * 0.18;
+    tailPos.y += (Math.random() - 0.5) * 0.18;
+    tailPos.z += (Math.random() - 0.5) * 0.18;
 
     this.trailHistory.pop();
     this.trailHistory.unshift(tailPos);
@@ -849,9 +1043,85 @@ export class ChristmasPropsSystem {
     const posAttr = this.sleighTrail.geometry.attributes.position;
     for (let i = 0; i < this.trailCount; i++) {
       const p = this.trailHistory[i];
-      posAttr.setXYZ(i, p.x, p.y - i * 0.004, p.z);
+      posAttr.setXYZ(i, p.x, p.y - i * 0.0025, p.z);
     }
     posAttr.needsUpdate = true;
-    this.sleighTrail.material.size = this.swoopTimer > 0 ? 0.46 : 0.26;
+    this.sleighTrail.material.size = isSpiraling ? 0.48 : 0.26;
+
+    // 3. Update Hero 3D Opening Gift Box (🤟 Love Blessing Spectacle!)
+    if (this.heroGiftTimer > 0) {
+      this.heroGiftTimer = Math.max(0, this.heroGiftTimer - dt);
+      const t = 1 - this.heroGiftTimer / this.heroGiftDuration; // 0 -> 1
+      const { lidPivot, innerCoreMat, beamMat, boxLight } = this.heroGift.userData;
+
+      if (t < 0.16) {
+        // Rise dramatically into foreground with playful anticipation wobble
+        const p = t / 0.16;
+        const easeOutBack = 1 + 2.2 * Math.pow(p - 1, 3) + 1.2 * Math.pow(p - 1, 2);
+        this.heroGift.scale.setScalar(Math.max(0.01, easeOutBack * 1.15));
+        this.heroGift.position.set(0, THREE.MathUtils.lerp(-4.5, -1.65, p), 6.2);
+        this.heroGift.rotation.set(0, p * Math.PI * 2 + Math.sin(t * 48) * 0.12, Math.sin(t * 54) * 0.09);
+        lidPivot.rotation.x = 0;
+        innerCoreMat.opacity = 0;
+        beamMat.opacity = 0;
+        boxLight.intensity = 1.5 * p;
+      } else if (t < 0.8) {
+        // Flip the golden lid wide open & ERUPT 3D Hearts, Mini Gifts, Peace Apples & Gold Stars!
+        const openP = Math.min(1, (t - 0.16) / 0.12);
+        const easedOpen = 1 - Math.pow(1 - openP, 3);
+        lidPivot.rotation.x = -easedOpen * 2.15;
+
+        if (!this.heroGiftErupted && openP > 0.35) {
+          this.heroGiftErupted = true;
+          const burstOrigin = this.heroGift.position.clone().add(new THREE.Vector3(0, 1.35, 0));
+          this._spawnEruptionFountain(burstOrigin, 36, false);
+        }
+
+        const glowPulse = 0.85 + 0.15 * Math.sin(elapsed * 8.0);
+        innerCoreMat.opacity = easedOpen * 0.92 * glowPulse;
+        beamMat.opacity = easedOpen * 0.36 * glowPulse;
+        boxLight.intensity = easedOpen * 7.5 * glowPulse;
+        this.heroGift.scale.setScalar(1.15);
+        this.heroGift.position.set(0, -1.65 + Math.sin(elapsed * 2.6) * 0.14, 6.2);
+        this.heroGift.rotation.set(0, Math.sin(elapsed * 0.9) * 0.25, 0);
+      } else {
+        // Gently close lid and fade shrink away back into stardust
+        const fadeP = (t - 0.8) / 0.2;
+        lidPivot.rotation.x = -(1 - fadeP) * 2.15;
+        innerCoreMat.opacity = (1 - fadeP) * 0.8;
+        beamMat.opacity = (1 - fadeP) * 0.3;
+        boxLight.intensity = (1 - fadeP) * 5.0;
+        this.heroGift.scale.setScalar(Math.max(0.01, (1 - fadeP) * 1.15));
+        this.heroGift.position.y = -1.65 - fadeP * 1.8;
+      }
+
+      if (this.heroGiftTimer === 0) {
+        this.heroGift.visible = false;
+      }
+    }
+
+    // 4. Update all live 3D erupting hearts, mini gifts, peace apples & stars
+    for (let i = this.eruptionItems.length - 1; i >= 0; i--) {
+      const item = this.eruptionItems[i];
+      item.age += dt;
+      const progress = item.age / item.life;
+      if (progress >= 1) {
+        this.eruptionGroup.remove(item.mesh);
+        this.eruptionItems.splice(i, 1);
+        continue;
+      }
+
+      item.vel.y -= item.gravity * dt;
+      item.vel.multiplyScalar(Math.pow(0.985, dt * 60));
+      item.mesh.position.addScaledVector(item.vel, dt);
+      item.mesh.rotation.x += item.rotVel.x * dt;
+      item.mesh.rotation.y += item.rotVel.y * dt;
+      item.mesh.rotation.z += item.rotVel.z * dt;
+
+      // Pop-in then gentle scale fade-out at end of life
+      const popIn = Math.min(1, item.age * 6);
+      const fadeOut = progress > 0.72 ? 1 - (progress - 0.72) / 0.28 : 1;
+      item.mesh.scale.setScalar(Math.max(0.001, item.baseScale * popIn * fadeOut));
+    }
   }
 }

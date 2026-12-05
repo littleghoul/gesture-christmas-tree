@@ -35,7 +35,29 @@ const loaderDetail = document.getElementById('loader-detail');
 const blessingBanner = document.getElementById('blessing-banner');
 const blessingScript = document.getElementById('blessing-script');
 const blessingSub = document.getElementById('blessing-sub');
+const xmasCountdownEl = document.getElementById('xmas-countdown');
 const gestureChips = Array.from(document.querySelectorAll('.gesture-chip'));
+
+function updateChristmasCountdown() {
+  if (!xmasCountdownEl) return;
+  const now = new Date();
+  let target = new Date(now.getFullYear(), 11, 25, 0, 0, 0);
+  if (now > new Date(now.getFullYear(), 11, 26, 0, 0, 0)) {
+    target = new Date(now.getFullYear() + 1, 11, 25, 0, 0, 0);
+  }
+  const diff = target - now;
+  if (diff <= 0) {
+    xmasCountdownEl.textContent = 'MERRY CHRISTMAS TODAY ✦';
+    return;
+  }
+  const days = Math.floor(diff / 86400000);
+  const hours = String(Math.floor((diff % 86400000) / 3600000)).padStart(2, '0');
+  const mins = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
+  const secs = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
+  xmasCountdownEl.textContent = `距圣诞还有 ${days}天 ${hours}:${mins}:${secs}`;
+}
+updateChristmasCountdown();
+setInterval(updateChristmasCountdown, 1000);
 
 const sound = new SoundEngine();
 const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
@@ -120,8 +142,8 @@ const scene = new ChristmasScene(container, {
 function triggerSantaAction() {
   scene.triggerSantaSleigh();
   flashChip('peace');
-  showToast('🎅', '圣诞老人驾着驯鹿雪橇飞越星空！');
-  showBlessing('Merry Christmas', '圣诞老人驾驯鹿雪橇送礼来啦', 4200);
+  showToast('🎅', '圣诞老人驾驯鹿雪橇正环绕圣诞树从上到下派礼！');
+  showBlessing('Merry Christmas', '圣诞老人环树送礼 · 好运降临', 4500);
   sound.playSleighBells();
 }
 
@@ -133,8 +155,8 @@ function triggerThemeAction() {
 function triggerLoveAction() {
   scene.triggerBlessingMagic();
   flashChip('love');
-  showToast('🎁', '平安果与金色礼盒祝福已绽放！');
-  showBlessing('Merry Christmas', '愿平安喜乐 · 岁末皆欢喜', 4200);
+  showToast('🎁', '魔幻礼盒开启 · 3D 爱心、平安果与礼盒喷涌而出！');
+  showBlessing('Merry Christmas', '愿平安喜乐 · 万事胜意', 4500);
   sound.playBlessingFanfare();
 }
 

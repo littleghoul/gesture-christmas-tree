@@ -986,9 +986,7 @@ export class ChristmasScene {
     this.camera.updateProjectionMatrix();
 
     this.worldPivot.position.y = this.isPortrait ? 0.25 : -0.35;
-    if (prevPortrait !== this.isPortrait) {
-      this.targetDistance = this._getDefaultDistance(this.mode);
-    }
+    this.targetDistance = this._getDefaultDistance(this.mode);
 
     const ratio = Math.min(window.devicePixelRatio, 2);
     this.renderer.setSize(width, height);
