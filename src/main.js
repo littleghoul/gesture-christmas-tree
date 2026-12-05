@@ -119,11 +119,14 @@ const tracker = new HandGestureTracker({
       }
     }
   },
+  onTelemetry(label) {
+    detectedGestureEl.textContent = label;
+  },
   onHandMove(normX, normY) {
     scene.setHandOrbit(normX, normY);
   },
   onHandLost() {
-    detectedGestureEl.textContent = 'SEARCHING…';
+    detectedGestureEl.textContent = '举起单手…';
     scene.clearHandOrbit();
   },
   onStatus(state, text) {
@@ -151,12 +154,16 @@ btnCamera.addEventListener('click', async () => {
   btnCamera.disabled = true;
   btnCameraLabel.textContent = '启动中…';
   try {
-    await tracker.start();
+    await tracker.start(() => {
+      // Reveal live mirrored camera preview the instant getUserMedia succeeds
+      webcamPanel.classList.remove('hidden');
+      btnCameraLabel.textContent = '加载模型…';
+    });
     cameraActive = true;
     btnCamera.classList.add('is-active');
     btnCameraLabel.textContent = '关闭手势';
     webcamPanel.classList.remove('hidden');
-    showToast('✨', '摄像头已就绪！试试张掌、握拳或挥手');
+    showToast('✨', '手势模型就绪！张开五指散开照片墙，握拳收回');
   } catch (err) {
     btnCameraLabel.textContent = '开启手势';
     webcamPanel.classList.add('hidden');
@@ -220,10 +227,12 @@ gestureChips.forEach((chip) => {
     const action = chip.dataset.action;
     if (action === 'tree') {
       scene.setMode('tree');
+      tracker.syncPose('tree');
     } else if (action === 'gallery') {
       const wasFocused = scene.focusedCardIndex !== -1;
       scene.unfocusCard();
       scene.setMode('gallery');
+      tracker.syncPose('gallery');
       if (wasFocused) showToast('🖐', '已回到 360° 星空照片墙');
     } else if (action === 'wave') {
       scene.triggerWaveMagic();

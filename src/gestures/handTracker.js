@@ -13,8 +13,13 @@ function dist2D(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+function isMobileBrowser() {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+    ('ontouchstart' in window && navigator.maxTouchPoints > 0 && Math.min(window.innerWidth, window.innerHeight) <= 1024);
+}
+
 export class HandGestureTracker {
-  constructor({ videoEl, canvasEl, onGesture, onHandMove, onHandLost, onStatus }) {
+  constructor({ videoEl, canvasEl, onGesture, onHandMove, onHandLost, onStatus, onTelemetry }) {
     this.videoEl = videoEl;
     this.canvasEl = canvasEl;
     this.ctx = canvasEl.getContext('2d');
@@ -22,12 +27,16 @@ export class HandGestureTracker {
     this.onHandMove = onHandMove;
     this.onHandLost = onHandLost;
     this.onStatus = onStatus;
+    this.onTelemetry = onTelemetry;
 
     this.landmarker = null;
+    this.activeDelegate = null;
     this.stream = null;
     this.running = false;
     this.rafId = null;
     this.lastVideoTime = -1;
+    this.lastDetectTs = 0;
+    this.consecutiveErrors = 0;
 
     // Stability & gesture debouncing
     this.xHistory = [];
@@ -40,84 +49,112 @@ export class HandGestureTracker {
     this.handPresent = false;
   }
 
-  async start() {
+  async _createLandmarker(forceCpu = false) {
+    const baseUrl = new URL('./', document.baseURI).href;
+    const wasmPath = `${baseUrl}mediapipe/wasm`;
+    const modelPath = `${baseUrl}mediapipe/hand_landmarker.task`;
+
+    const vision = await FilesetResolver.forVisionTasks(wasmPath);
+
+    // Mobile browsers frequently conflict when MediaPipe GPU delegate shares WebGL2 with Three.js bloom.
+    // Flagship mobile CPUs run WASM SIMD single-hand inference at 30-60 FPS cleanly with zero WebGL conflict.
+    const preferCpu = forceCpu || isMobileBrowser();
+    const delegates = preferCpu ? ['CPU'] : ['GPU', 'CPU'];
+
+    let lastErr = null;
+    for (const delegate of delegates) {
+      try {
+        const instance = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: modelPath,
+            delegate,
+          },
+          runningMode: 'VIDEO',
+          numHands: 1,
+          minHandDetectionConfidence: 0.38,
+          minHandPresenceConfidence: 0.38,
+          minTrackingConfidence: 0.38,
+        });
+        this.activeDelegate = delegate;
+        return instance;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('无法初始化手势模型');
+  }
+
+  async start(onCameraOpened) {
     if (this.running) return;
 
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-      const message = '手机调用摄像头需要 HTTPS 安全链接，请使用 HTTPS 地址打开（触屏旋转与按钮可正常使用）';
+      const message = '手机调用摄像头需要 HTTPS 安全链接（触屏旋转与按钮可正常使用）';
       this.onStatus?.('error', message);
       throw new Error(message);
     }
 
-    this.onStatus?.('loading', '正在加载本地手势模型…');
-
     try {
-      if (!this.landmarker) {
-        const baseUrl = new URL('./', document.baseURI).href;
-        const wasmPath = `${baseUrl}mediapipe/wasm`;
-        const modelPath = `${baseUrl}mediapipe/hand_landmarker.task`;
-        const vision = await FilesetResolver.forVisionTasks(wasmPath);
-        try {
-          this.landmarker = await HandLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: modelPath,
-              delegate: 'GPU',
-            },
-            runningMode: 'VIDEO',
-            numHands: 1,
-            minHandDetectionConfidence: 0.55,
-            minHandPresenceConfidence: 0.55,
-            minTrackingConfidence: 0.5,
-          });
-        } catch {
-          // Graceful fallback to CPU delegate if WebGL GPU delegate unavailable
-          this.landmarker = await HandLandmarker.createFromOptions(vision, {
-            baseOptions: {
-              modelAssetPath: modelPath,
-              delegate: 'CPU',
-            },
-            runningMode: 'VIDEO',
-            numHands: 1,
-            minHandDetectionConfidence: 0.55,
-            minHandPresenceConfidence: 0.55,
-            minTrackingConfidence: 0.5,
-          });
-        }
-      }
-
-      this.onStatus?.('loading', '请求摄像头权限中…');
+      // STEP 1: Open camera IMMEDIATELY inside user click gesture (critical for iOS Safari / Android Chrome!)
+      this.onStatus?.('loading', '正在开启前置摄像头…');
       const isPortrait = window.innerHeight > window.innerWidth;
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: isPortrait ? 480 : 640 },
-          height: { ideal: isPortrait ? 640 : 480 },
-          facingMode: 'user',
-        },
-        audio: false,
-      });
+
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: isPortrait ? 480 : 640 },
+            height: { ideal: isPortrait ? 640 : 480 },
+            facingMode: { ideal: 'user' },
+          },
+          audio: false,
+        });
+      } catch {
+        // Ultra-compatible fallback without resolution constraints
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user' },
+          audio: false,
+        });
+      }
 
       this.videoEl.srcObject = this.stream;
       this.videoEl.playsInline = true;
       this.videoEl.muted = true;
+      this.videoEl.setAttribute('playsinline', 'true');
+      this.videoEl.setAttribute('webkit-playsinline', 'true');
       await this.videoEl.play();
 
-      this.canvasEl.width = this.videoEl.videoWidth || 640;
-      this.canvasEl.height = this.videoEl.videoHeight || 480;
+      // Show PiP preview right away so user never feels stuck!
+      onCameraOpened?.();
 
+      // STEP 2: Load MediaPipe WASM + model while live camera is already visible
+      if (!this.landmarker) {
+        this.onStatus?.('loading', '摄像头已开 · 加载手势模型中…');
+        this.onTelemetry?.('LOADING MODEL…');
+        this.landmarker = await this._createLandmarker(false);
+      }
+
+      this._syncCanvasSize();
       this.running = true;
-      this.onStatus?.('live', '手势追踪已就绪 · 请举起单手');
+      this.consecutiveErrors = 0;
+      this.lastVideoTime = -1;
+      this.stablePose = null;
+      this.onStatus?.('live', `手势追踪已就绪 (${this.activeDelegate}) · 请伸手`);
+      this.onTelemetry?.('READY · 举起单手');
       this._loop();
     } catch (err) {
       this.stop();
       const message =
         err?.name === 'NotAllowedError'
-          ? '摄像头权限被拒绝，请在浏览器地址栏允许访问'
+          ? '摄像头权限被拒绝，请在浏览器设置中允许访问摄像头'
           : err?.name === 'NotFoundError'
-            ? '未检测到可用摄像头，可直接用鼠标/键盘体验'
-            : `手势引擎启动失败：${err?.message || '请检查摄像头'}`;
+            ? '未检测到可用摄像头，可直接用触屏/鼠标体验'
+            : `手势引擎启动失败：${err?.message || '请检查网络或摄像头权限'}`;
       this.onStatus?.('error', message);
       throw err;
     }
+  }
+
+  syncPose(mode) {
+    this.stablePose = mode === 'gallery' ? 'open' : 'fist';
   }
 
   stop() {
@@ -136,24 +173,67 @@ export class HandGestureTracker {
     this.ctx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
     this.xHistory = [];
     this.handPresent = false;
+    this.stablePose = null;
+    this.pendingPose = null;
+    this.pendingPoseFrames = 0;
     this.onHandLost?.();
-    this.onStatus?.('idle', '鼠标交互中 · 可开启摄像头');
+    this.onStatus?.('idle', isMobileBrowser() ? '单指旋转 · 双指缩放' : '鼠标交互中 · 可开启摄像头');
+  }
+
+  _syncCanvasSize() {
+    const vw = this.videoEl.videoWidth;
+    const vh = this.videoEl.videoHeight;
+    if (vw > 0 && vh > 0 && (this.canvasEl.width !== vw || this.canvasEl.height !== vh)) {
+      this.canvasEl.width = vw;
+      this.canvasEl.height = vh;
+    }
+  }
+
+  async _fallbackToCpu() {
+    try {
+      this.onStatus?.('loading', '切换兼容模式 (CPU)…');
+      this.landmarker?.close?.();
+      this.landmarker = await this._createLandmarker(true);
+      this.consecutiveErrors = 0;
+      this.onStatus?.('live', '手势追踪已就绪 (CPU) · 请伸手');
+    } catch (err) {
+      this.onStatus?.('error', `手势推理失败：${err?.message || '浏览器不支持'}`);
+      this.stop();
+    }
   }
 
   _loop() {
     if (!this.running) return;
     this.rafId = requestAnimationFrame(() => this._loop());
 
-    if (this.videoEl.readyState < 2) return;
+    if (!this.landmarker) return;
+    if (this.videoEl.readyState < 2 || this.videoEl.videoWidth === 0 || this.videoEl.videoHeight === 0) return;
+
+    this._syncCanvasSize();
+
     if (this.videoEl.currentTime === this.lastVideoTime) return;
     this.lastVideoTime = this.videoEl.currentTime;
 
-    const now = performance.now();
-    const result = this.landmarker.detectForVideo(this.videoEl, now);
+    // Strictly monotonic integer ms timestamp (required by MediaPipe VIDEO mode)
+    const now = Math.max(Math.round(performance.now()), this.lastDetectTs + 1);
+    this.lastDetectTs = now;
+
+    let result;
+    try {
+      result = this.landmarker.detectForVideo(this.videoEl, now);
+      this.consecutiveErrors = 0;
+    } catch {
+      this.consecutiveErrors++;
+      if (this.consecutiveErrors >= 3 && this.activeDelegate !== 'CPU') {
+        this.landmarker = null;
+        this._fallbackToCpu();
+      }
+      return;
+    }
 
     this.ctx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
 
-    if (result.landmarks && result.landmarks.length > 0) {
+    if (result?.landmarks && result.landmarks.length > 0) {
       const lm = result.landmarks[0];
       this.handPresent = true;
       this._drawGoldenSkeleton(lm);
@@ -164,6 +244,7 @@ export class HandGestureTracker {
         this.xHistory = [];
         this.pendingPose = null;
         this.pendingPoseFrames = 0;
+        this.stablePose = null; // Reset so re-raising 5 fingers always triggers cleanly!
         this.onHandLost?.();
       }
     }
@@ -183,11 +264,11 @@ export class HandGestureTracker {
 
     // 1. Wave detection (rapid horizontal motion / oscillation)
     this.xHistory.push({ x: palmCenter.x, t: now });
-    while (this.xHistory.length > 0 && now - this.xHistory[0].t > 560) {
+    while (this.xHistory.length > 0 && now - this.xHistory[0].t > 580) {
       this.xHistory.shift();
     }
 
-    if (this.xHistory.length >= 6 && now - this.lastWaveTime > 1550) {
+    if (this.xHistory.length >= 5 && now - this.lastWaveTime > 1500) {
       let totalTravel = 0;
       let reversals = 0;
       let lastDir = 0;
@@ -205,39 +286,44 @@ export class HandGestureTracker {
 
       const span =
         Math.max(...this.xHistory.map((p) => p.x)) - Math.min(...this.xHistory.map((p) => p.x));
-      if ((reversals >= 2 && totalTravel > 0.26) || (span > 0.36 && totalTravel > 0.4)) {
+      if ((reversals >= 2 && totalTravel > 0.24) || (span > 0.34 && totalTravel > 0.38)) {
         this.lastWaveTime = now;
         this.xHistory = [];
+        this.onTelemetry?.('👋 挥手 · 烟花');
         this.onGesture?.('wave');
         return;
       }
     }
 
-    // 2. Finger extension count (orientation-invariant wrist-ratio check)
-    const handScale = Math.max(dist2D(wrist, lm[9]), 0.06);
+    // 2. Tilt-tolerant finger extension count (works reliably even at angled front phone cameras)
+    const handScale = Math.max(dist2D(wrist, lm[9]), 0.05);
     const fingers = [
-      { tip: 8, pip: 6 },
-      { tip: 12, pip: 10 },
-      { tip: 16, pip: 14 },
-      { tip: 20, pip: 18 },
+      { tip: 8, pip: 6, mcp: 5 },
+      { tip: 12, pip: 10, mcp: 9 },
+      { tip: 16, pip: 14, mcp: 13 },
+      { tip: 20, pip: 18, mcp: 17 },
     ];
 
     let extended = 0;
     for (const f of fingers) {
       const tipDist = dist2D(lm[f.tip], wrist);
       const pipDist = dist2D(lm[f.pip], wrist);
-      if (tipDist > pipDist * 1.16) extended++;
+      const mcpDist = dist2D(lm[f.mcp], wrist);
+      if (tipDist > pipDist * 1.06 && tipDist > mcpDist * 1.15) {
+        extended++;
+      }
     }
 
-    // Thumb check
-    const thumbOpen = dist2D(lm[4], lm[17]) > dist2D(lm[3], lm[17]) * 1.12;
+    // Thumb check (tip further from pinky MCP & index MCP than IP joint)
+    const thumbOpen = dist2D(lm[4], lm[17]) > dist2D(lm[3], lm[17]) * 1.07;
     if (thumbOpen) extended++;
 
     // 3. Pinch check (thumb tip & index tip close together, while middle/ring remain open)
     const pinchDist = dist2D(lm[4], lm[8]) / handScale;
-    const isPinch = pinchDist < 0.34 && extended >= 2;
+    const isPinch = pinchDist < 0.36 && extended >= 2 && extended <= 4;
 
     if (isPinch) {
+      this.onTelemetry?.(`👌 捏合 (${extended}指)`);
       if (now - this.lastPinchTime > 1200) {
         this.lastPinchTime = now;
         this.onGesture?.('pinch');
@@ -245,14 +331,21 @@ export class HandGestureTracker {
       return;
     }
 
-    // 4. Static pose: Fist vs Open Palm (debounced over 5 frames)
+    // 4. Static pose: Fist (0-1 fingers) vs Open Palm (4-5 fingers), fast 3-frame confirmation
     let pose = null;
-    if (extended <= 1) pose = 'fist';
-    else if (extended >= 4) pose = 'open';
+    if (extended <= 1) {
+      pose = 'fist';
+      this.onTelemetry?.(`✊ 握拳 (${extended}指)`);
+    } else if (extended >= 4) {
+      pose = 'open';
+      this.onTelemetry?.(`🖐 张掌 (${extended}指)`);
+    } else {
+      this.onTelemetry?.(`✋ 检测到 ${extended} 指`);
+    }
 
     if (pose && pose === this.pendingPose) {
       this.pendingPoseFrames++;
-      if (this.pendingPoseFrames === 5 && this.stablePose !== pose) {
+      if (this.pendingPoseFrames >= 3 && this.stablePose !== pose) {
         this.stablePose = pose;
         this.onGesture?.(pose);
       }
@@ -269,9 +362,9 @@ export class HandGestureTracker {
 
     ctx.save();
     // Luminous gold bones
-    ctx.strokeStyle = 'rgba(250, 224, 154, 0.85)';
-    ctx.lineWidth = 2.4;
-    ctx.shadowColor = 'rgba(255, 206, 102, 0.85)';
+    ctx.strokeStyle = 'rgba(250, 224, 154, 0.9)';
+    ctx.lineWidth = 2.6;
+    ctx.shadowColor = 'rgba(255, 206, 102, 0.9)';
     ctx.shadowBlur = 10;
 
     for (const [a, b] of HAND_CONNECTIONS) {
@@ -289,7 +382,7 @@ export class HandGestureTracker {
       const isTip = tips.has(i);
       ctx.fillStyle = isTip ? '#fff7dc' : '#f3c669';
       ctx.beginPath();
-      ctx.arc(x, y, isTip ? 5.2 : 3.2, 0, Math.PI * 2);
+      ctx.arc(x, y, isTip ? 5.6 : 3.4, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
