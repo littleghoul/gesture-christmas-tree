@@ -11,7 +11,8 @@
   --panel-bg: rgba(7, 13, 22, 0.56);
   --panel-border: rgba(243, 213, 155, 0.22);
   --panel-border-strong: rgba(250, 227, 176, 0.52);
-  --font-display: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
+  --font-display: 'Cinzel', Georgia, serif;
+  --font-script: 'Pinyon Script', 'Great Vibes', 'Snell Roundhand', 'Edwardian Script ITC', 'Brush Script MT', cursive;
   --font-sans: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
@@ -111,25 +112,45 @@ body.clean-mode .hud * {
 }
 
 .brand-title {
-  font-family: var(--font-display);
-  font-size: clamp(22px, 2.6vw, 32px);
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  color: var(--ivory);
-  line-height: 1.1;
-  text-shadow: 0 0 28px rgba(243, 213, 155, 0.28);
+  margin-top: -2px;
+  line-height: 1.05;
   display: flex;
   align-items: baseline;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.script-title {
+  font-family: var(--font-script);
+  font-size: clamp(34px, 4.1vw, 52px);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  padding-right: 4px;
+  background: linear-gradient(120deg, #fff8e3 0%, #fae09e 32%, #d89f3c 62%, #fff2c6 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 18px rgba(243, 213, 155, 0.36));
+  animation: goldShimmer 6s linear infinite;
+}
+
+@keyframes goldShimmer {
+  0% {
+    background-position: 0% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
 }
 
 .brand-cn {
   font-family: var(--font-sans);
-  font-size: clamp(13px, 1.25vw, 15px);
+  font-size: clamp(12px, 1.15vw, 14px);
   font-weight: 300;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.24em;
   color: var(--gold-bright);
-  opacity: 0.88;
+  opacity: 0.85;
 }
 
 .status-row {
@@ -379,6 +400,47 @@ body.clean-mode .hud * {
   letter-spacing: 0.02em;
 }
 
+/* Floating Spencerian Blessing Banner (visible even in Clean Recording Mode!) */
+.blessing-banner {
+  position: fixed;
+  top: 24%;
+  left: 50%;
+  transform: translate(-50%, -20%) scale(0.92);
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 18;
+  transition: opacity 0.75s cubic-bezier(0.22, 1, 0.36, 1), transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+  width: min(92vw, 720px);
+}
+
+.blessing-banner.is-visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.blessing-script {
+  font-family: var(--font-script);
+  font-size: clamp(48px, 8.2vw, 96px);
+  font-weight: 400;
+  line-height: 1.1;
+  background: linear-gradient(125deg, #fffdf4 0%, #ffe6a3 36%, #e3a843 66%, #fff5d6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 32px rgba(250, 218, 138, 0.58));
+}
+
+.blessing-sub {
+  margin-top: 6px;
+  font-family: var(--font-sans);
+  font-size: clamp(13px, 1.8vw, 17px);
+  font-weight: 300;
+  letter-spacing: 0.36em;
+  color: rgba(255, 246, 224, 0.92);
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
+}
+
 /* Focus Photo Caption */
 .focus-hint {
   position: fixed;
@@ -430,8 +492,8 @@ body.clean-mode .hud * {
   align-self: center;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px;
+  gap: 6px;
+  padding: 6px;
   border-radius: 20px;
   background: rgba(6, 12, 22, 0.62);
   border: 1px solid var(--panel-border);
@@ -444,8 +506,8 @@ body.clean-mode .hud * {
 .gesture-chip {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 13px;
+  gap: 7px;
+  padding: 7px 10px;
   border-radius: 13px;
   border: 1px solid transparent;
   background: transparent;
@@ -632,12 +694,15 @@ body.clean-mode .hud * {
   }
 
   .brand-title {
-    font-size: 21px;
     gap: 8px;
   }
 
+  .script-title {
+    font-size: 32px;
+  }
+
   .brand-cn {
-    font-size: 12.5px;
+    font-size: 11.5px;
     letter-spacing: 0.16em;
   }
 
@@ -669,20 +734,23 @@ body.clean-mode .hud * {
 
   .gesture-toast {
     top: auto;
-    bottom: calc(88px + env(safe-area-inset-bottom));
-    padding: 6px 14px;
-    font-size: 11.5px;
-    max-width: calc(100vw - 28px);
+    bottom: calc(144px + env(safe-area-inset-bottom));
+    padding: 5px 13px;
+    font-size: 11px;
+    white-space: nowrap;
+    max-width: calc(100vw - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .model-loader {
-    top: calc(114px + env(safe-area-inset-top));
+    top: calc(122px + env(safe-area-inset-top));
     width: min(320px, calc(100vw - 28px));
     padding: 11px 13px;
   }
 
   .focus-hint {
-    bottom: calc(92px + env(safe-area-inset-bottom));
+    bottom: calc(144px + env(safe-area-inset-bottom));
     padding: 6px 8px 6px 14px;
     gap: 10px;
     font-size: 12px;
@@ -690,8 +758,9 @@ body.clean-mode .hud * {
 
   .gesture-dock {
     width: 100%;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 5px;
     padding: 6px;
     border-radius: 18px;
@@ -699,17 +768,18 @@ body.clean-mode .hud * {
   }
 
   .gesture-chip {
+    flex: 0 0 calc(25% - 4px);
     flex-direction: column;
     justify-content: center;
     align-items: center;
     text-align: center;
-    gap: 3px;
-    padding: 7px 4px;
-    border-radius: 12px;
+    gap: 2px;
+    padding: 5px 2px;
+    border-radius: 11px;
   }
 
   .chip-emoji {
-    font-size: 18px;
+    font-size: 15px;
   }
 
   .chip-meta {
@@ -717,11 +787,11 @@ body.clean-mode .hud * {
   }
 
   .chip-meta strong {
-    font-size: 11.5px;
+    font-size: 10.5px;
   }
 
   .chip-meta small {
-    font-size: 9.5px;
+    font-size: 9px;
     white-space: nowrap;
   }
 
@@ -730,9 +800,9 @@ body.clean-mode .hud * {
   }
 
   .webcam-panel {
-    width: 108px;
+    width: 104px;
     right: 12px;
-    bottom: calc(132px + env(safe-area-inset-bottom));
+    bottom: calc(168px + env(safe-area-inset-bottom));
     border-radius: 14px;
   }
 

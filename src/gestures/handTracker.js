@@ -43,6 +43,7 @@ export class HandGestureTracker {
     this.xHistory = [];
     this.lastWaveTime = 0;
     this.lastPinchTime = 0;
+    this.lastActionTime = { peace: 0, thumbs_up: 0, love: 0 };
     this.pendingPose = null;
     this.pendingPoseFrames = 0;
     this.stablePose = null;
@@ -393,32 +394,36 @@ export class HandGestureTracker {
       }
     }
 
-    // 2. Tilt-tolerant finger extension count (works reliably even at angled front phone cameras)
+    // 2. Per-finger extension status (tilt-tolerant for angled front phone cameras)
     const handScale = Math.max(dist2D(wrist, lm[9]), 0.05);
-    const fingers = [
-      { tip: 8, pip: 6, mcp: 5 },
-      { tip: 12, pip: 10, mcp: 9 },
-      { tip: 16, pip: 14, mcp: 13 },
-      { tip: 20, pip: 18, mcp: 17 },
-    ];
+    const isFingerOpen = (tip, pip, mcp) => {
+      const tipDist = dist2D(lm[tip], wrist);
+      const pipDist = dist2D(lm[pip], wrist);
+      const mcpDist = dist2D(lm[mcp], wrist);
+      return tipDist > pipDist * 1.06 && tipDist > mcpDist * 1.15;
+    };
 
-    let extended = 0;
-    for (const f of fingers) {
-      const tipDist = dist2D(lm[f.tip], wrist);
-      const pipDist = dist2D(lm[f.pip], wrist);
-      const mcpDist = dist2D(lm[f.mcp], wrist);
-      if (tipDist > pipDist * 1.06 && tipDist > mcpDist * 1.15) {
-        extended++;
-      }
-    }
+    const indexOpen = isFingerOpen(8, 6, 5);
+    const middleOpen = isFingerOpen(12, 10, 9);
+    const ringOpen = isFingerOpen(16, 14, 13);
+    const pinkyOpen = isFingerOpen(20, 18, 17);
+    const thumbOpen = dist2D(lm[4], lm[17]) > dist2D(lm[3], lm[17]) * 1.08;
+    const thumbUp =
+      thumbOpen &&
+      lm[4].y < lm[3].y - 0.012 &&
+      lm[3].y < lm[2].y &&
+      lm[4].y < lm[5].y - 0.032;
 
-    // Thumb check (tip further from pinky MCP & index MCP than IP joint)
-    const thumbOpen = dist2D(lm[4], lm[17]) > dist2D(lm[3], lm[17]) * 1.07;
-    if (thumbOpen) extended++;
+    const extended =
+      (thumbOpen ? 1 : 0) +
+      (indexOpen ? 1 : 0) +
+      (middleOpen ? 1 : 0) +
+      (ringOpen ? 1 : 0) +
+      (pinkyOpen ? 1 : 0);
 
-    // 3. Pinch check (thumb tip & index tip close together, while middle/ring remain open)
+    // 3. Pinch check (👌 thumb & index touching while middle/ring remain open)
     const pinchDist = dist2D(lm[4], lm[8]) / handScale;
-    const isPinch = pinchDist < 0.36 && extended >= 2 && extended <= 4;
+    const isPinch = pinchDist < 0.36 && (middleOpen || ringOpen) && extended >= 2 && extended <= 4;
 
     if (isPinch) {
       this.onTelemetry?.(`👌 捏合 (${extended}指)`);
@@ -429,12 +434,28 @@ export class HandGestureTracker {
       return;
     }
 
-    // 4. Static pose: Fist (0-1 fingers) vs Open Palm (4-5 fingers), fast 3-frame confirmation
+    // 4. Expressive Action Gestures (zero-collision finger masks, 3-frame hold + cooldown)
+    // ✌️ Peace: index + middle open, ring + pinky closed
+    const isPeace = indexOpen && middleOpen && !ringOpen && !pinkyOpen && dist2D(lm[8], lm[12]) / handScale > 0.24;
+    // 🤟 Love / ILY: thumb + index + pinky open, middle + ring closed
+    const isLove = thumbOpen && indexOpen && pinkyOpen && !middleOpen && !ringOpen;
+    // 👍 Thumbs Up: thumb pointing clearly upward, all four other fingers closed
+    const isThumbsUp = thumbUp && !indexOpen && !middleOpen && !ringOpen && !pinkyOpen;
+
     let pose = null;
-    if (extended <= 1) {
+    if (isLove) {
+      pose = 'love';
+      this.onTelemetry?.('🤟 祝福礼盒');
+    } else if (isPeace) {
+      pose = 'peace';
+      this.onTelemetry?.('✌️ 召唤圣诞老人');
+    } else if (isThumbsUp) {
+      pose = 'thumbs_up';
+      this.onTelemetry?.('👍 切换光影主题');
+    } else if (!indexOpen && !middleOpen && !ringOpen && !pinkyOpen) {
       pose = 'fist';
       this.onTelemetry?.(`✊ 握拳 (${extended}指)`);
-    } else if (extended >= 4) {
+    } else if (indexOpen && middleOpen && ringOpen && pinkyOpen) {
       pose = 'open';
       this.onTelemetry?.(`🖐 张掌 (${extended}指)`);
     } else {
@@ -443,9 +464,17 @@ export class HandGestureTracker {
 
     if (pose && pose === this.pendingPose) {
       this.pendingPoseFrames++;
-      if (this.pendingPoseFrames >= 3 && this.stablePose !== pose) {
-        this.stablePose = pose;
-        this.onGesture?.(pose);
+      if (this.pendingPoseFrames >= 3) {
+        if (pose === 'peace' || pose === 'thumbs_up' || pose === 'love') {
+          const cooldown = pose === 'peace' ? 3200 : 1800;
+          if (now - this.lastActionTime[pose] > cooldown) {
+            this.lastActionTime[pose] = now;
+            this.onGesture?.(pose);
+          }
+        } else if (this.stablePose !== pose) {
+          this.stablePose = pose;
+          this.onGesture?.(pose);
+        }
       }
     } else {
       this.pendingPose = pose;

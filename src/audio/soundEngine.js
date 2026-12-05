@@ -126,4 +126,36 @@ export class SoundEngine {
       }, 140 + i * 70);
     });
   }
+
+  playSleighBells() {
+    this._ensureContext();
+    // Crisp crystalline jingle bells rhythm ("Jingle bells, jingle bells!")
+    const pattern = [
+      [88, 0], [93, 20], [88, 130], [93, 150], [88, 260], [93, 280],
+      [91, 460], [95, 480], [91, 590], [95, 610], [98, 760],
+    ];
+    pattern.forEach(([midi, delay]) => {
+      setTimeout(() => {
+        this._playMusicBoxTone(midiToFreq(midi), 0.062, 0.45);
+      }, delay);
+    });
+  }
+
+  playThemeShift() {
+    this._ensureContext();
+    [72, 76, 79, 84, 88].forEach((m, i) => {
+      setTimeout(() => {
+        this._playMusicBoxTone(midiToFreq(m), 0.065, 1.0);
+      }, i * 55);
+    });
+  }
+
+  playBlessingFanfare() {
+    this._ensureContext();
+    [67, 71, 74, 79, 83, 86, 91].forEach((m, i) => {
+      setTimeout(() => {
+        this._playMusicBoxTone(midiToFreq(m), 0.072, 1.15);
+      }, i * 75);
+    });
+  }
 }

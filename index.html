@@ -9,11 +9,11 @@
     <meta name="theme-color" content="#03060c" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <title>NOËL · 隔空手势 3D 星空圣诞树</title>
+    <title>Merry Christmas · 隔空手势 3D 星空圣诞树</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@300;400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600&family=Great+Vibes&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@300;400;500;600&family=Pinyon+Script&display=swap"
       rel="stylesheet"
     />
   </head>
@@ -30,12 +30,13 @@
         <div class="brand">
           <div class="brand-eyebrow">WINTER OBSERVATORY · 2026</div>
           <h1 class="brand-title">
-            NOËL <span class="brand-cn">星河圣诞树</span>
+            <span class="script-title">Merry Christmas</span>
+            <span class="brand-cn">星河圣诞树</span>
           </h1>
           <div class="status-row">
             <span id="mode-badge" class="status-pill is-tree">
               <span class="status-dot"></span>
-              <span id="mode-text">发光圣诞树 · 聚合态</span>
+              <span id="mode-text">发光圣诞树 · 翡翠金</span>
             </span>
             <span id="camera-status" class="status-pill is-idle">
               <span class="status-dot"></span>
@@ -99,19 +100,25 @@
         <div id="loader-detail" class="loader-detail">首次加载后将自动缓存在手机浏览器中</div>
       </div>
 
+      <!-- Floating Spencerian Calligraphic Blessing Overlay (triggered by 🤟 or ✌️) -->
+      <div id="blessing-banner" class="blessing-banner" aria-hidden="true">
+        <div id="blessing-script" class="blessing-script">Merry Christmas</div>
+        <div id="blessing-sub" class="blessing-sub">愿平安喜乐 · 星河长明</div>
+      </div>
+
       <!-- Focused Photo Caption Bar -->
       <div id="focus-hint" class="focus-hint hidden">
         <span id="focus-title">冬日记忆</span>
         <button id="btn-close-focus" type="button">放回星河 (Esc)</button>
       </div>
 
-      <!-- Bottom Control Dock (Gesture Guide + Instant Trigger Buttons) -->
+      <!-- Bottom Control Dock (7 Gestures + Instant Trigger Buttons) -->
       <nav class="gesture-dock" aria-label="手势与快捷控制">
         <button class="gesture-chip is-active" data-action="tree" type="button">
           <span class="chip-emoji" aria-hidden="true">✊</span>
           <span class="chip-meta">
             <strong>握拳</strong>
-            <small>聚合圣诞树</small>
+            <small>聚合树</small>
           </span>
           <kbd>1</kbd>
         </button>
@@ -119,8 +126,8 @@
         <button class="gesture-chip" data-action="gallery" type="button">
           <span class="chip-emoji" aria-hidden="true">🖐</span>
           <span class="chip-meta">
-            <strong>张开手掌</strong>
-            <small>散开照片墙</small>
+            <strong>张掌</strong>
+            <small>照片墙</small>
           </span>
           <kbd>2</kbd>
         </button>
@@ -129,7 +136,7 @@
           <span class="chip-emoji" aria-hidden="true">👋</span>
           <span class="chip-meta">
             <strong>挥手</strong>
-            <small>烟花 &amp; 暴雪</small>
+            <small>烟花雪</small>
           </span>
           <kbd>Space</kbd>
         </button>
@@ -137,10 +144,37 @@
         <button class="gesture-chip" data-action="pinch" type="button">
           <span class="chip-emoji" aria-hidden="true">👌</span>
           <span class="chip-meta">
-            <strong>捏合 / 点击</strong>
-            <small>放大回忆照片</small>
+            <strong>捏合</strong>
+            <small>看回忆</small>
           </span>
           <kbd>3</kbd>
+        </button>
+
+        <button class="gesture-chip" data-action="peace" type="button">
+          <span class="chip-emoji" aria-hidden="true">✌️</span>
+          <span class="chip-meta">
+            <strong>比耶</strong>
+            <small>圣诞老人</small>
+          </span>
+          <kbd>4</kbd>
+        </button>
+
+        <button class="gesture-chip" data-action="thumbs_up" type="button">
+          <span class="chip-emoji" aria-hidden="true">👍</span>
+          <span class="chip-meta">
+            <strong>点赞</strong>
+            <small>换配色</small>
+          </span>
+          <kbd>5</kbd>
+        </button>
+
+        <button class="gesture-chip" data-action="love" type="button">
+          <span class="chip-emoji" aria-hidden="true">🤟</span>
+          <span class="chip-meta">
+            <strong>比心</strong>
+            <small>礼盒祝福</small>
+          </span>
+          <kbd>6</kbd>
         </button>
       </nav>
 

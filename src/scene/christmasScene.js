@@ -6,6 +6,40 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createDefaultPhotoDeck } from './photoTextures.js';
 import { SnowSystem } from './snow.js';
 import { FireworkSystem } from './fireworks.js';
+import { ChristmasPropsSystem } from './christmasProps.js';
+
+const THEMES = [
+  {
+    id: 'emerald',
+    name: '经典翡翠金',
+    bgHex: 0x030711,
+    treeTint: new THREE.Color('#ffffff'),
+    ribbonTint: new THREE.Color('#ffd478'),
+    rimLight: new THREE.Color('#47b599'),
+    coreLight: new THREE.Color('#ffcb74'),
+    haloColor: new THREE.Color('#1d5e48'),
+  },
+  {
+    id: 'aurora',
+    name: '极光冰雪蓝',
+    bgHex: 0x020918,
+    treeTint: new THREE.Color('#8be6ff'),
+    ribbonTint: new THREE.Color('#d8f6ff'),
+    rimLight: new THREE.Color('#4cc9f0'),
+    coreLight: new THREE.Color('#90e0ef'),
+    haloColor: new THREE.Color('#154d73'),
+  },
+  {
+    id: 'rose',
+    name: '微醺玫瑰粉金',
+    bgHex: 0x11050d,
+    treeTint: new THREE.Color('#ffbfd6'),
+    ribbonTint: new THREE.Color('#ffe0ba'),
+    rimLight: new THREE.Color('#ff7597'),
+    coreLight: new THREE.Color('#ffb3c6'),
+    haloColor: new THREE.Color('#6b1f3d'),
+  },
+];
 
 export class ChristmasScene {
   constructor(container, callbacks = {}) {
@@ -39,9 +73,12 @@ export class ChristmasScene {
     this.clock = new THREE.Clock();
     this.raycaster = new THREE.Raycaster();
     this.pointerNdc = new THREE.Vector2();
+    this.themeIndex = 0;
+    this.currentBgColor = new THREE.Color(THEMES[0].bgHex);
 
     this._initRenderer();
     this._initLights();
+    this._initBackdropAura();
     this._initBackgroundStars();
     this._initFloorGlow();
     this._initTreeParticles();
@@ -49,6 +86,8 @@ export class ChristmasScene {
     this._initOrnaments();
     this._initStarTopper();
     this._initPhotoWall();
+
+    this.propsSystem = new ChristmasPropsSystem(this.worldPivot, this.scene);
 
     this.snow = new SnowSystem(3200);
     this.scene.add(this.snow.points);
@@ -125,6 +164,7 @@ export class ChristmasScene {
     const rimLight = new THREE.DirectionalLight(0x47b599, 0.95);
     rimLight.position.set(-10, 4, -8);
     this.scene.add(rimLight);
+    this.rimLight = rimLight;
 
     this.treeCoreLight = new THREE.PointLight(0xffcb74, 4.2, 24, 1.5);
     this.treeCoreLight.position.set(0, 1.2, 0);
@@ -133,6 +173,34 @@ export class ChristmasScene {
     this.topperLight = new THREE.PointLight(0xffe49e, 5.0, 18, 1.6);
     this.topperLight.position.set(0, 6.0, 0);
     this.worldPivot.add(this.topperLight);
+  }
+
+  _initBackdropAura() {
+    // Subtle deep atmospheric volumetric halo behind the tree for luxury studio depth
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 0.34)');
+    grad.addColorStop(0.45, 'rgba(255, 255, 255, 0.12)');
+    grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    this.backdropAuraMat = new THREE.SpriteMaterial({
+      map: tex,
+      color: THEMES[0].haloColor.clone(),
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.backdropAura = new THREE.Sprite(this.backdropAuraMat);
+    this.backdropAura.position.set(0, 0.2, -9.5);
+    this.backdropAura.scale.set(22, 24, 1);
+    this.scene.add(this.backdropAura);
   }
 
   _initBackgroundStars() {
@@ -334,6 +402,7 @@ export class ChristmasScene {
       uTime: { value: 0 },
       uMorph: { value: 0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+      uTint: { value: THEMES[0].treeTint.clone() },
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -384,6 +453,7 @@ export class ChristmasScene {
       fragmentShader: /* glsl */ `
         varying vec3 vColor;
         varying float vTwinkle;
+        uniform vec3 uTint;
 
         void main() {
           vec2 uv = gl_PointCoord - vec2(0.5);
@@ -393,7 +463,8 @@ export class ChristmasScene {
           float core = exp(-d * d * 30.0);
           float halo = pow(1.0 - d * 2.0, 2.5) * 0.36;
           float alpha = clamp(core + halo, 0.0, 1.0) * vTwinkle * 0.62;
-          vec3 col = mix(vColor, vec3(1.0, 0.95, 0.82), core * 0.22);
+          vec3 tinted = vColor * uTint;
+          vec3 col = mix(tinted, vec3(1.0, 0.95, 0.85), core * 0.22);
           gl_FragColor = vec4(col * 0.88, alpha);
         }
       `,
@@ -449,6 +520,7 @@ export class ChristmasScene {
       uTime: { value: 0 },
       uMorph: { value: 0 },
       uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+      uRibbonColor: { value: THEMES[0].ribbonTint.clone() },
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -479,11 +551,12 @@ export class ChristmasScene {
       `,
       fragmentShader: /* glsl */ `
         varying float vGlow;
+        uniform vec3 uRibbonColor;
         void main() {
           float d = length(gl_PointCoord - 0.5);
           if (d > 0.5) discard;
           float spark = exp(-d * d * 26.0);
-          vec3 gold = mix(vec3(0.95, 0.68, 0.22), vec3(1.0, 0.93, 0.72), spark);
+          vec3 gold = mix(uRibbonColor * 0.88, vec3(1.0, 0.97, 0.88), spark);
           gl_FragColor = vec4(gold * 1.02, spark * (0.45 + vGlow * 0.32));
         }
       `,
@@ -725,7 +798,25 @@ export class ChristmasScene {
 
   triggerWaveMagic() {
     this.snow.triggerBlizzard();
-    this.fireworks.launchSalvo(4);
+    this.fireworks.launchSalvo(5);
+  }
+
+  triggerSantaSleigh() {
+    this.propsSystem.triggerSantaFlyby();
+  }
+
+  cycleTheme() {
+    this.themeIndex = (this.themeIndex + 1) % THEMES.length;
+    const theme = THEMES[this.themeIndex];
+    if (this.callbacks.onThemeChange) {
+      this.callbacks.onThemeChange(theme);
+    }
+    return theme;
+  }
+
+  triggerBlessingMagic() {
+    this.propsSystem.triggerBlessingBurst();
+    this.fireworks.launchSalvo(3);
   }
 
   focusCard(index) {
@@ -1022,7 +1113,20 @@ export class ChristmasScene {
       }
     }
 
-    // Update snow & fireworks
+    // Smooth theme color transitions
+    const activeTheme = THEMES[this.themeIndex];
+    const themeLerp = 1 - Math.exp(-dt * 3.2);
+    this.treeUniforms.uTint.value.lerp(activeTheme.treeTint, themeLerp);
+    this.ribbonUniforms.uRibbonColor.value.lerp(activeTheme.ribbonTint, themeLerp);
+    this.rimLight.color.lerp(activeTheme.rimLight, themeLerp);
+    this.treeCoreLight.color.lerp(activeTheme.coreLight, themeLerp);
+    this.backdropAuraMat.color.lerp(activeTheme.haloColor, themeLerp);
+    this.currentBgColor.lerp(new THREE.Color(activeTheme.bgHex), themeLerp);
+    this.renderer.setClearColor(this.currentBgColor, 1);
+    this.scene.fog.color.copy(this.currentBgColor);
+
+    // Update 3D Christmas props, Santa sleigh, snow & fireworks
+    this.propsSystem.update(dt, elapsed, this.morph, this.focusedCardIndex !== -1);
     this.snow.update(dt, elapsed);
     this.fireworks.update(dt);
 

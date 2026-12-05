@@ -32,15 +32,30 @@ const loaderStage = document.getElementById('loader-stage');
 const loaderPercent = document.getElementById('loader-percent');
 const loaderFill = document.getElementById('loader-fill');
 const loaderDetail = document.getElementById('loader-detail');
+const blessingBanner = document.getElementById('blessing-banner');
+const blessingScript = document.getElementById('blessing-script');
+const blessingSub = document.getElementById('blessing-sub');
 const gestureChips = Array.from(document.querySelectorAll('.gesture-chip'));
 
 const sound = new SoundEngine();
 const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 if (isTouchDevice) {
   cameraStatusText.textContent = '单指旋转 · 双指缩放';
-  toastText.textContent = '单指旋转 · 双指缩放 · 开启手势隔空控树';
+  toastText.textContent = '单指旋转 · 双指缩放 · 开启手势控树';
 }
 let toastTimer = null;
+let blessingTimer = null;
+let currentThemeName = '翡翠金';
+
+function showBlessing(scriptText, subText, duration = 3800) {
+  blessingScript.textContent = scriptText;
+  blessingSub.textContent = subText;
+  blessingBanner.classList.add('is-visible');
+  clearTimeout(blessingTimer);
+  blessingTimer = setTimeout(() => {
+    blessingBanner.classList.remove('is-visible');
+  }, duration);
+}
 
 function showToast(icon, message) {
   toastIcon.textContent = icon;
@@ -71,18 +86,24 @@ const scene = new ChristmasScene(container, {
     if (mode === 'gallery') {
       modeBadge.classList.remove('is-tree');
       modeBadge.classList.add('is-gallery');
-      modeText.textContent = '星空照片墙 · 绽放态';
+      modeText.textContent = `星空照片墙 · ${currentThemeName}`;
       setActiveChip('gallery');
       showToast('🖐', '张开手掌 · 圣诞树已绽放为 360° 星空照片墙');
       sound.playMorphChime(true);
     } else {
       modeBadge.classList.remove('is-gallery');
       modeBadge.classList.add('is-tree');
-      modeText.textContent = '发光圣诞树 · 聚合态';
+      modeText.textContent = `发光圣诞树 · ${currentThemeName}`;
       setActiveChip('tree');
       showToast('✊', '握拳聚合 · 星河已重新凝结为发光圣诞树');
       sound.playMorphChime(false);
     }
+  },
+  onThemeChange(theme) {
+    currentThemeName = theme.name.replace(/^经典|^极光|^微醺/, '');
+    modeText.textContent = `${scene.mode === 'gallery' ? '星空照片墙' : '发光圣诞树'} · ${currentThemeName}`;
+    showToast('🎨', `光影主题已切换：${theme.name}`);
+    sound.playThemeShift();
   },
   onFocusChange(title) {
     if (title) {
@@ -95,6 +116,27 @@ const scene = new ChristmasScene(container, {
     }
   },
 });
+
+function triggerSantaAction() {
+  scene.triggerSantaSleigh();
+  flashChip('peace');
+  showToast('🎅', '圣诞老人驾着驯鹿雪橇飞越星空！');
+  showBlessing('Merry Christmas', '圣诞老人驾驯鹿雪橇送礼来啦', 4200);
+  sound.playSleighBells();
+}
+
+function triggerThemeAction() {
+  scene.cycleTheme();
+  flashChip('thumbs_up');
+}
+
+function triggerLoveAction() {
+  scene.triggerBlessingMagic();
+  flashChip('love');
+  showToast('🎁', '平安果与金色礼盒祝福已绽放！');
+  showBlessing('Merry Christmas', '愿平安喜乐 · 岁末皆欢喜', 4200);
+  sound.playBlessingFanfare();
+}
 
 // 2. Initialize MediaPipe Hand Gesture Tracker
 const tracker = new HandGestureTracker({
@@ -122,6 +164,15 @@ const tracker = new HandGestureTracker({
       } else {
         scene.focusFrontCard();
       }
+    } else if (gesture === 'peace') {
+      detectedGestureEl.textContent = '✌️ PEACE · SANTA';
+      triggerSantaAction();
+    } else if (gesture === 'thumbs_up') {
+      detectedGestureEl.textContent = '👍 THEME SHIFT';
+      triggerThemeAction();
+    } else if (gesture === 'love') {
+      detectedGestureEl.textContent = '🤟 BLESSING';
+      triggerLoveAction();
     }
   },
   onTelemetry(label) {
@@ -266,6 +317,12 @@ gestureChips.forEach((chip) => {
       } else {
         scene.focusFrontCard();
       }
+    } else if (action === 'peace') {
+      triggerSantaAction();
+    } else if (action === 'thumbs_up') {
+      triggerThemeAction();
+    } else if (action === 'love') {
+      triggerLoveAction();
     }
   });
 });
@@ -277,9 +334,11 @@ window.addEventListener('keydown', (e) => {
 
   if (key === '1') {
     scene.setMode('tree');
+    tracker.syncPose('tree');
   } else if (key === '2') {
     scene.unfocusCard();
     scene.setMode('gallery');
+    tracker.syncPose('gallery');
   } else if (key === ' ' || key === 'f') {
     e.preventDefault();
     scene.triggerWaveMagic();
@@ -290,6 +349,12 @@ window.addEventListener('keydown', (e) => {
     flashChip('pinch');
     if (scene.focusedCardIndex !== -1) scene.unfocusCard();
     else scene.focusFrontCard();
+  } else if (key === '4') {
+    triggerSantaAction();
+  } else if (key === '5') {
+    triggerThemeAction();
+  } else if (key === '6') {
+    triggerLoveAction();
   } else if (key === 'escape') {
     scene.unfocusCard();
     if (document.body.classList.contains('clean-mode')) setCleanMode(false);
