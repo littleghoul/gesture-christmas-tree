@@ -1,0 +1,272 @@
+import './styles.css';
+import { ChristmasScene } from './scene/christmasScene.js';
+import { createUserPhotoTexture } from './scene/photoTextures.js';
+import { HandGestureTracker } from './gestures/handTracker.js';
+import { SoundEngine } from './audio/soundEngine.js';
+
+const container = document.getElementById('canvas-container');
+const modeBadge = document.getElementById('mode-badge');
+const modeText = document.getElementById('mode-text');
+const cameraStatus = document.getElementById('camera-status');
+const cameraStatusText = document.getElementById('camera-status-text');
+const btnCamera = document.getElementById('btn-camera');
+const btnCameraLabel = document.getElementById('btn-camera-label');
+const photoUpload = document.getElementById('photo-upload');
+const uploadLabel = document.getElementById('upload-label');
+const btnAudio = document.getElementById('btn-audio');
+const btnAudioLabel = document.getElementById('btn-audio-label');
+const btnClean = document.getElementById('btn-clean');
+const btnExitClean = document.getElementById('btn-exit-clean');
+const gestureToast = document.getElementById('gesture-toast');
+const toastIcon = document.getElementById('toast-icon');
+const toastText = document.getElementById('toast-text');
+const focusHint = document.getElementById('focus-hint');
+const focusTitle = document.getElementById('focus-title');
+const btnCloseFocus = document.getElementById('btn-close-focus');
+const webcamPanel = document.getElementById('webcam-panel');
+const webcamVideo = document.getElementById('webcam-video');
+const skeletonCanvas = document.getElementById('skeleton-canvas');
+const detectedGestureEl = document.getElementById('detected-gesture');
+const gestureChips = Array.from(document.querySelectorAll('.gesture-chip'));
+
+const sound = new SoundEngine();
+const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+if (isTouchDevice) {
+  cameraStatusText.textContent = '单指旋转 · 双指缩放';
+  toastText.textContent = '单指旋转 · 双指缩放 · 开启手势隔空控树';
+}
+let toastTimer = null;
+
+function showToast(icon, message) {
+  toastIcon.textContent = icon;
+  toastText.textContent = message;
+  gestureToast.classList.add('is-pulse');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    gestureToast.classList.remove('is-pulse');
+  }, 1400);
+}
+
+function setActiveChip(action) {
+  gestureChips.forEach((chip) => {
+    chip.classList.toggle('is-active', chip.dataset.action === action);
+  });
+}
+
+function flashChip(action) {
+  const chip = gestureChips.find((c) => c.dataset.action === action);
+  if (!chip) return;
+  chip.classList.add('is-flash');
+  setTimeout(() => chip.classList.remove('is-flash'), 480);
+}
+
+// 1. Initialize 3D Scene
+const scene = new ChristmasScene(container, {
+  onModeChange(mode) {
+    if (mode === 'gallery') {
+      modeBadge.classList.remove('is-tree');
+      modeBadge.classList.add('is-gallery');
+      modeText.textContent = '星空照片墙 · 绽放态';
+      setActiveChip('gallery');
+      showToast('🖐', '张开手掌 · 圣诞树已绽放为 360° 星空照片墙');
+      sound.playMorphChime(true);
+    } else {
+      modeBadge.classList.remove('is-gallery');
+      modeBadge.classList.add('is-tree');
+      modeText.textContent = '发光圣诞树 · 聚合态';
+      setActiveChip('tree');
+      showToast('✊', '握拳聚合 · 星河已重新凝结为发光圣诞树');
+      sound.playMorphChime(false);
+    }
+  },
+  onFocusChange(title) {
+    if (title) {
+      focusTitle.textContent = `✦ ${title}`;
+      focusHint.classList.remove('hidden');
+      gestureToast.classList.add('is-hidden');
+    } else {
+      focusHint.classList.add('hidden');
+      gestureToast.classList.remove('is-hidden');
+    }
+  },
+});
+
+// 2. Initialize MediaPipe Hand Gesture Tracker
+const tracker = new HandGestureTracker({
+  videoEl: webcamVideo,
+  canvasEl: skeletonCanvas,
+  onGesture(gesture) {
+    if (gesture === 'fist') {
+      detectedGestureEl.textContent = '✊ FIST · TREE';
+      scene.setMode('tree');
+    } else if (gesture === 'open') {
+      detectedGestureEl.textContent = '🖐 OPEN · GALLERY';
+      scene.unfocusCard();
+      scene.setMode('gallery');
+    } else if (gesture === 'wave') {
+      detectedGestureEl.textContent = '👋 WAVE · MAGIC';
+      scene.triggerWaveMagic();
+      flashChip('wave');
+      showToast('🎆', '挥手魔法 · 漫天暴雪与跨年烟花已绽放');
+      sound.playFireworkSparkle();
+    } else if (gesture === 'pinch') {
+      detectedGestureEl.textContent = '👌 PINCH · FOCUS';
+      flashChip('pinch');
+      if (scene.focusedCardIndex !== -1) {
+        scene.unfocusCard();
+      } else {
+        scene.focusFrontCard();
+      }
+    }
+  },
+  onHandMove(normX, normY) {
+    scene.setHandOrbit(normX, normY);
+  },
+  onHandLost() {
+    detectedGestureEl.textContent = 'SEARCHING…';
+    scene.clearHandOrbit();
+  },
+  onStatus(state, text) {
+    cameraStatus.className = 'status-pill';
+    if (state === 'live') cameraStatus.classList.add('is-live');
+    else if (state === 'error') cameraStatus.classList.add('is-error');
+    else cameraStatus.classList.add('is-idle');
+    cameraStatusText.textContent = text;
+  },
+});
+
+// 3. Camera Toggle Button
+let cameraActive = false;
+btnCamera.addEventListener('click', async () => {
+  if (cameraActive) {
+    tracker.stop();
+    cameraActive = false;
+    btnCamera.classList.remove('is-active');
+    btnCameraLabel.textContent = '开启手势';
+    webcamPanel.classList.add('hidden');
+    showToast('🖱', isTouchDevice ? '已关闭摄像头，切回触屏交互' : '已关闭摄像头，切回鼠标拖拽交互');
+    return;
+  }
+
+  btnCamera.disabled = true;
+  btnCameraLabel.textContent = '启动中…';
+  try {
+    await tracker.start();
+    cameraActive = true;
+    btnCamera.classList.add('is-active');
+    btnCameraLabel.textContent = '关闭手势';
+    webcamPanel.classList.remove('hidden');
+    showToast('✨', '摄像头已就绪！试试张掌、握拳或挥手');
+  } catch (err) {
+    btnCameraLabel.textContent = '开启手势';
+    webcamPanel.classList.add('hidden');
+    if (err?.message) {
+      showToast('⚠️', err.message);
+    }
+  } finally {
+    btnCamera.disabled = false;
+  }
+});
+
+// 4. Custom Photo Upload (User's own memories for Douyin!)
+photoUpload.addEventListener('change', async (e) => {
+  const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
+  if (files.length === 0) return;
+
+  uploadLabel.textContent = '导入中…';
+  try {
+    const deck = await Promise.all(files.slice(0, 16).map((file, idx) => createUserPhotoTexture(file, idx)));
+    scene.replaceUserPhotos(deck);
+    uploadLabel.textContent = `已换${deck.length}张`;
+    scene.setMode('gallery');
+    showToast('🖼️', `已将 ${deck.length} 张专属照片装入星空照片墙`);
+  } catch {
+    uploadLabel.textContent = '换照片';
+    showToast('⚠️', '部分图片读取失败，请尝试常见 JPG/PNG 格式');
+  } finally {
+    photoUpload.value = '';
+  }
+});
+
+// 5. Music Box Audio Toggle
+btnAudio.addEventListener('click', () => {
+  const playing = sound.toggleMusic();
+  btnAudio.classList.toggle('is-active', playing);
+  btnAudioLabel.textContent = playing ? '播放中' : '八音盒';
+  showToast('🎵', playing ? '圣诞八音盒旋律已开启' : '已暂停八音盒旋律');
+});
+
+// 6. Clean Recording Mode for Douyin filming
+function setCleanMode(enabled) {
+  document.body.classList.toggle('clean-mode', enabled);
+  btnExitClean.classList.toggle('hidden', !enabled);
+}
+
+btnClean.addEventListener('click', () => {
+  setCleanMode(true);
+});
+
+btnExitClean.addEventListener('click', () => {
+  setCleanMode(false);
+});
+
+btnCloseFocus.addEventListener('click', () => {
+  scene.unfocusCard();
+});
+
+// 7. Gesture Dock Fallback Buttons
+gestureChips.forEach((chip) => {
+  chip.addEventListener('click', () => {
+    const action = chip.dataset.action;
+    if (action === 'tree') {
+      scene.setMode('tree');
+    } else if (action === 'gallery') {
+      const wasFocused = scene.focusedCardIndex !== -1;
+      scene.unfocusCard();
+      scene.setMode('gallery');
+      if (wasFocused) showToast('🖐', '已回到 360° 星空照片墙');
+    } else if (action === 'wave') {
+      scene.triggerWaveMagic();
+      flashChip('wave');
+      showToast('🎆', '漫天暴雪与圣诞烟花已绽放！');
+      sound.playFireworkSparkle();
+    } else if (action === 'pinch') {
+      flashChip('pinch');
+      if (scene.focusedCardIndex !== -1) {
+        scene.unfocusCard();
+      } else {
+        scene.focusFrontCard();
+      }
+    }
+  });
+});
+
+// 8. Keyboard Shortcuts (Handy during Douyin shoots)
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  const key = e.key.toLowerCase();
+
+  if (key === '1') {
+    scene.setMode('tree');
+  } else if (key === '2') {
+    scene.unfocusCard();
+    scene.setMode('gallery');
+  } else if (key === ' ' || key === 'f') {
+    e.preventDefault();
+    scene.triggerWaveMagic();
+    flashChip('wave');
+    showToast('🎆', '烟花与暴雪已触发');
+    sound.playFireworkSparkle();
+  } else if (key === '3') {
+    flashChip('pinch');
+    if (scene.focusedCardIndex !== -1) scene.unfocusCard();
+    else scene.focusFrontCard();
+  } else if (key === 'escape') {
+    scene.unfocusCard();
+    if (document.body.classList.contains('clean-mode')) setCleanMode(false);
+  } else if (key === 'h') {
+    setCleanMode(!document.body.classList.contains('clean-mode'));
+  } else if (key === 'm') {
+    btnAudio.click();
+  }
+});

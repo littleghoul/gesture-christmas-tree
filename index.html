@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#03060c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>NOËL · 隔空手势 3D 星空圣诞树</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="canvas-container" aria-label="3D 圣诞树交互画布"></div>
+
+    <!-- Subtle cinematic vignette overlay -->
+    <div class="vignette-overlay" aria-hidden="true"></div>
+
+    <!-- HUD Wrapper (hidden in clean recording mode) -->
+    <div id="hud" class="hud">
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="brand">
+          <div class="brand-eyebrow">WINTER OBSERVATORY · 2026</div>
+          <h1 class="brand-title">
+            NOËL <span class="brand-cn">星河圣诞树</span>
+          </h1>
+          <div class="status-row">
+            <span id="mode-badge" class="status-pill is-tree">
+              <span class="status-dot"></span>
+              <span id="mode-text">发光圣诞树 · 聚合态</span>
+            </span>
+            <span id="camera-status" class="status-pill is-idle">
+              <span class="status-dot"></span>
+              <span id="camera-status-text">鼠标交互中 · 可开启摄像头</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-camera" class="action-btn is-primary" type="button" title="开启摄像头进行隔空手势控制">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M23 7l-7 5 7 5V7z" />
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+            </svg>
+            <span id="btn-camera-label">开启手势</span>
+          </button>
+
+          <label class="action-btn" for="photo-upload" title="上传自定义照片替换星空照片墙">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <polyline points="21 15 16 10 5 21" />
+            </svg>
+            <span id="upload-label">换照片</span>
+            <input id="photo-upload" type="file" accept="image/*" multiple hidden />
+          </label>
+
+          <button id="btn-audio" class="action-btn" type="button" title="圣诞八音盒音乐 (M)">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M9 18V5l12-2v13" />
+              <circle cx="6" cy="18" r="3" />
+              <circle cx="18" cy="16" r="3" />
+            </svg>
+            <span id="btn-audio-label">八音盒</span>
+          </button>
+
+          <button id="btn-clean" class="action-btn" type="button" title="纯净录屏模式，适合拍摄抖音 (快捷键 H)">
+            <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+            </svg>
+            <span>纯净拍</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Live Gesture Feedback Toast -->
+      <div id="gesture-toast" class="gesture-toast" role="status" aria-live="polite">
+        <span id="toast-icon" class="toast-icon">✨</span>
+        <span id="toast-text">拖拽旋转视角 · 开启摄像头体验隔空控树</span>
+      </div>
+
+      <!-- Focused Photo Caption Bar -->
+      <div id="focus-hint" class="focus-hint hidden">
+        <span id="focus-title">冬日记忆</span>
+        <button id="btn-close-focus" type="button">放回星河 (Esc)</button>
+      </div>
+
+      <!-- Bottom Control Dock (Gesture Guide + Instant Trigger Buttons) -->
+      <nav class="gesture-dock" aria-label="手势与快捷控制">
+        <button class="gesture-chip is-active" data-action="tree" type="button">
+          <span class="chip-emoji" aria-hidden="true">✊</span>
+          <span class="chip-meta">
+            <strong>握拳</strong>
+            <small>聚合圣诞树</small>
+          </span>
+          <kbd>1</kbd>
+        </button>
+
+        <button class="gesture-chip" data-action="gallery" type="button">
+          <span class="chip-emoji" aria-hidden="true">🖐</span>
+          <span class="chip-meta">
+            <strong>张开手掌</strong>
+            <small>散开照片墙</small>
+          </span>
+          <kbd>2</kbd>
+        </button>
+
+        <button class="gesture-chip" data-action="wave" type="button">
+          <span class="chip-emoji" aria-hidden="true">👋</span>
+          <span class="chip-meta">
+            <strong>挥手</strong>
+            <small>烟花 &amp; 暴雪</small>
+          </span>
+          <kbd>Space</kbd>
+        </button>
+
+        <button class="gesture-chip" data-action="pinch" type="button">
+          <span class="chip-emoji" aria-hidden="true">👌</span>
+          <span class="chip-meta">
+            <strong>捏合 / 点击</strong>
+            <small>放大回忆照片</small>
+          </span>
+          <kbd>3</kbd>
+        </button>
+      </nav>
+
+      <!-- Mirrored Webcam PiP with Golden Hand Skeleton Overlay -->
+      <aside id="webcam-panel" class="webcam-panel hidden" aria-label="手势追踪预览">
+        <div class="webcam-header">
+          <span class="webcam-live-dot"></span>
+          <span class="webcam-title">HAND TRACKING</span>
+          <span id="detected-gesture" class="webcam-gesture">WAITING</span>
+        </div>
+        <div class="webcam-stage">
+          <video id="webcam-video" autoplay playsinline webkit-playsinline="true" muted></video>
+          <canvas id="skeleton-canvas"></canvas>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Floating restore button shown only in Clean Recording Mode -->
+    <button id="btn-exit-clean" class="exit-clean-btn hidden" type="button" title="退出纯净模式 (H)">
+      退出纯净模式 (H)
+    </button>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
