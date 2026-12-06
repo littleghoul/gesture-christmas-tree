@@ -1,5 +1,22 @@
 import * as THREE from 'three';
 
+let _dotTex = null;
+export function createDotTexture() {
+  if (_dotTex) return _dotTex;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.75)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  _dotTex = new THREE.CanvasTexture(c);
+  return _dotTex;
+}
+
 function createCandyStripeTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
@@ -609,6 +626,9 @@ export class ChristmasPropsSystem {
     this.scene = scene;
     this.props = [];
     this.blessingPulse = 0;
+    // Fixed flanking group: follows tree height but not its rotation (window-display statues)
+    this.flankGroup = new THREE.Group();
+    this.scene.add(this.flankGroup);
 
     this.stripeTex = createCandyStripeTexture();
     this.heartGeom = createHeartGeometry(0.42);
@@ -624,10 +644,10 @@ export class ChristmasPropsSystem {
     this._buildHeroGiftSpectacle();
   }
 
-  _registerProp(mesh, treePos, galaxyPos, baseRotY = 0, baseScale = 1, kind = 'prop') {
+  _registerProp(mesh, treePos, galaxyPos, baseRotY = 0, baseScale = 1, kind = 'prop', parent = null) {
     mesh.position.copy(treePos);
     mesh.rotation.y = baseRotY;
-    this.worldPivot.add(mesh);
+    (parent || this.worldPivot).add(mesh);
     this.props.push({
       mesh,
       treePos,
@@ -657,8 +677,9 @@ export class ChristmasPropsSystem {
     ];
 
     configs.forEach((cfg, i) => {
-      const box = createGiftBox(cfg.size, cfg.col, cfg.rib);
-      const treePos = new THREE.Vector3(Math.cos(cfg.a) * cfg.r, -5.82, Math.sin(cfg.a) * cfg.r);
+      const box = createGiftBox(cfg.size.map((v) => v * 0.86), cfg.col, cfg.rib);
+      const r = 2.5 + (cfg.r - 2.85) * 0.7; // tighter cluster hugging the tree base
+      const treePos = new THREE.Vector3(Math.cos(cfg.a) * r, -5.82, Math.sin(cfg.a) * r);
       const gR = 11.4 + (i % 3) * 1.8;
       const gA = (i / configs.length) * Math.PI * 2;
       const galaxyPos = new THREE.Vector3(Math.cos(gA) * gR, -4.4 + (i % 2) * 1.4, Math.sin(gA) * gR);
@@ -667,7 +688,7 @@ export class ChristmasPropsSystem {
   }
 
   _buildPeaceApples() {
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 6; i++) {
       const onBase = i < 3;
       const apple = createPeaceApple(onBase ? 1.18 : 0.88);
       let treePos;
@@ -675,7 +696,7 @@ export class ChristmasPropsSystem {
         const a = i * 2.1 + 0.55;
         treePos = new THREE.Vector3(Math.cos(a) * 3.3, -5.52, Math.sin(a) * 3.3);
       } else {
-        const hNorm = 0.16 + ((i - 3) / 6) * 0.66;
+        const hNorm = 0.2 + ((i - 3) / 3) * 0.5;
         const a = i * 1.85 + 0.4;
         const r = (1 - hNorm) * 4.35 + 0.34;
         treePos = new THREE.Vector3(Math.cos(a) * r, -5.2 + hNorm * 10.2, Math.sin(a) * r);
@@ -691,9 +712,9 @@ export class ChristmasPropsSystem {
   }
 
   _buildStockings() {
-    for (let i = 0; i < 7; i++) {
-      const stocking = createChristmasStocking(0.95);
-      const hNorm = 0.18 + (i / 7) * 0.56;
+    for (let i = 0; i < 4; i++) {
+      const stocking = createChristmasStocking(0.9);
+      const hNorm = 0.14 + (i / 4) * 0.5;
       const a = i * 1.72 + 1.1;
       const r = (1 - hNorm) * 4.42 + 0.32;
       const treePos = new THREE.Vector3(Math.cos(a) * r, -5.1 + hNorm * 10.1, Math.sin(a) * r);
@@ -705,9 +726,9 @@ export class ChristmasPropsSystem {
   }
 
   _buildCandyCanes() {
-    for (let i = 0; i < 8; i++) {
-      const cane = createCandyCane(this.stripeTex, 1.02);
-      const hNorm = 0.22 + (i / 8) * 0.6;
+    for (let i = 0; i < 4; i++) {
+      const cane = createCandyCane(this.stripeTex, 0.95);
+      const hNorm = 0.24 + (i / 4) * 0.5;
       const a = i * 2.15 + 0.2;
       const r = (1 - hNorm) * 4.35 + 0.26;
       const treePos = new THREE.Vector3(Math.cos(a) * r, -5.0 + hNorm * 10.0, Math.sin(a) * r);
@@ -719,27 +740,14 @@ export class ChristmasPropsSystem {
   }
 
   _buildCompanionReindeer() {
+    // Symmetric flanking statues in front of the gift ring — never clip gifts or the viewport
     const deerLeft = createReindeer({ champagne: true, rudolph: true });
-    deerLeft.scale.setScalar(1.32);
-    this._registerProp(
-      deerLeft,
-      new THREE.Vector3(-4.05, -5.82, 2.15),
-      new THREE.Vector3(-12.5, -3.5, 4.5),
-      0.58,
-      1.32,
-      'reindeer'
-    );
+    const lp = new THREE.Vector3(-3.55, -5.82, 3.45);
+    this._registerProp(deerLeft, lp, lp.clone(), -0.45, 1.05, 'reindeer', this.flankGroup);
 
-    const deerRight = createReindeer({ champagne: false, rudolph: false });
-    deerRight.scale.setScalar(1.14);
-    this._registerProp(
-      deerRight,
-      new THREE.Vector3(4.1, -5.82, 1.85),
-      new THREE.Vector3(12.5, -3.2, 4.2),
-      Math.PI - 0.65,
-      1.14,
-      'reindeer'
-    );
+    const deerRight = createReindeer({ champagne: true, rudolph: false });
+    const rp = new THREE.Vector3(3.55, -5.82, 3.45);
+    this._registerProp(deerRight, rp, rp.clone(), Math.PI + 0.45, 1.05, 'reindeer', this.flankGroup);
   }
 
   _buildFlyingSantaSleigh() {
@@ -776,6 +784,7 @@ export class ChristmasPropsSystem {
 
     const mat = new THREE.PointsMaterial({
       size: 0.36,
+      map: createDotTexture(),
       vertexColors: true,
       transparent: true,
       opacity: 0.94,
@@ -1031,6 +1040,9 @@ export class ChristmasPropsSystem {
   update(dt, elapsed, morph, isFocused) {
     this.blessingPulse = Math.max(0, this.blessingPulse - dt * 0.35);
     const focusShrink = isFocused ? 0.58 : 1.0;
+    this.flankGroup.position.copy(this.worldPivot.position);
+    // Props gracefully vanish in photo-wall mode so the gallery stays clean
+    const vanish = Math.max(0, 1 - morph * 1.8);
 
     // 1. Update morphable Christmas props (gifts, apples, stockings, candy canes, standing reindeer)
     const temp = new THREE.Vector3();
@@ -1048,9 +1060,10 @@ export class ChristmasPropsSystem {
 
       const scaleFactor =
         p.baseScale *
-        (p.kind === 'gift' || p.kind === 'reindeer' ? 1 - morph * 0.18 : 1 - morph * 0.1) *
-        focusShrink;
-      p.mesh.scale.setScalar(scaleFactor);
+        focusShrink *
+        vanish;
+      p.mesh.scale.setScalar(Math.max(0.001, scaleFactor));
+      p.mesh.visible = scaleFactor > 0.005;
 
       if (p.kind === 'stocking' || p.kind === 'cane') {
         p.mesh.rotation.z = Math.sin(elapsed * 1.8 + p.phase) * 0.14;

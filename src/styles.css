@@ -439,7 +439,7 @@ body.clean-mode .hud * {
 /* Gesture Toast */
 .gesture-toast {
   position: fixed;
-  top: 22px;
+  bottom: 96px;
   left: 50%;
   transform: translateX(-50%) translateY(0);
   display: inline-flex;

@@ -6,7 +6,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { createDefaultPhotoDeck } from './photoTextures.js';
 import { SnowSystem } from './snow.js';
 import { FireworkSystem } from './fireworks.js';
-import { ChristmasPropsSystem } from './christmasProps.js';
+import { ChristmasPropsSystem, createDotTexture } from './christmasProps.js';
 
 const THEMES = [
   {
@@ -149,7 +149,7 @@ export class ChristmasScene {
 
     // World pivot that rotates cleanly with hand or mouse
     this.worldPivot = new THREE.Group();
-    this.worldPivot.position.y = this.isPortrait ? 0.25 : -0.35;
+    this.worldPivot.position.y = this.isPortrait ? 0.25 : 0.0;
     this.scene.add(this.worldPivot);
   }
 
@@ -163,7 +163,7 @@ export class ChristmasScene {
       const scale = THREE.MathUtils.clamp(0.76 / Math.max(aspect, 0.42), 1.15, 1.56);
       return mode === 'tree' ? 18.8 * scale : 15.8 * scale;
     }
-    return mode === 'tree' ? 18.8 : 16.2;
+    return mode === 'tree' ? 22.0 : 21.0;
   }
 
   _initLights() {
@@ -317,7 +317,8 @@ export class ChristmasScene {
     geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     const mat = new THREE.PointsMaterial({
-      size: 0.11,
+      size: 0.17,
+      map: createDotTexture(),
       vertexColors: true,
       transparent: true,
       opacity: 0.45,
@@ -382,7 +383,7 @@ export class ChristmasScene {
     this.scene.add(this.shockwaveMesh);
   }
 
-  _triggerShockwave({ y = 0.2, maxScale = 18, colorA = '#ffe8a3', colorB = '#4be8b0', duration = 0.85 } = {}) {
+  _triggerShockwave({ y = 0.2, maxScale = 18, colorA = '#ffe8a3', colorB = '#4be8b0', duration = 0.85, vertical = false } = {}) {
     this.shockwaveState = {
       active: true,
       time: 0,
@@ -390,6 +391,8 @@ export class ChristmasScene {
       maxScale,
     };
     this.shockwaveMesh.position.set(0, y, 0);
+    // Vertical = camera-facing blast ring (never seen edge-on as a thin line)
+    this.shockwaveMesh.rotation.set(vertical ? 0 : -Math.PI / 2, 0, 0);
     this.shockwaveMesh.scale.setScalar(0.5);
     this.shockwaveMesh.visible = true;
     this.shockwaveUniforms.uColorA.value.set(colorA);
@@ -399,7 +402,7 @@ export class ChristmasScene {
   }
 
   _initTreeParticles() {
-    const count = 9600;
+    const count = 11800;
     const treePos = new Float32Array(count * 3);
     const galaxyPos = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
@@ -453,8 +456,8 @@ export class ChristmasScene {
       if (roll < 0.72) {
         c = pineDeep.clone().lerp(pineLush, radialShell);
         if (radialShell > 0.88) c.lerp(pineTip, 0.3);
-        c.multiplyScalar(0.68); // keep deep emerald velvet rich under additive stacking
-        sz = 0.62 + Math.random() * 0.9;
+        c.multiplyScalar(0.76); // lush velvet emerald pine depth without over-blooming
+        sz = 0.82 + Math.random() * 1.15;
       } else if (roll < 0.9) {
         c = goldWarm.clone().lerp(goldBright, Math.random());
         sz = 0.8 + Math.random() * 1.25;
@@ -694,7 +697,7 @@ export class ChristmasScene {
   }
 
   _initOrnaments() {
-    const count = 168;
+    const count = 96;
     const geom = new THREE.SphereGeometry(0.19, 18, 18);
     const mat = new THREE.MeshStandardMaterial({
       metalness: 0.92,
@@ -729,7 +732,7 @@ export class ChristmasScene {
       const gY = (Math.random() - 0.5) * 9.5;
       const galaxyPos = new THREE.Vector3(Math.cos(gA) * gR, gY, Math.sin(gA) * gR);
 
-      const scale = 0.65 + Math.random() * 0.95;
+      const scale = 0.55 + Math.random() * 0.6;
       const phase = Math.random() * Math.PI * 2;
 
       this.ornamentData.push({ treePos, galaxyPos, scale, phase });
@@ -866,8 +869,8 @@ export class ChristmasScene {
       const ringIndex = Math.floor(i / 2);
       const perTier = Math.ceil(count / 2);
       const galAngle = (ringIndex / perTier) * Math.PI * 2 + tier * (Math.PI / perTier);
-      const galRadius = tier === 0 ? 8.6 : 10.2;
-      const galY = tier === 0 ? 1.55 : -1.55;
+      const galRadius = tier === 0 ? 6.9 : 8.1;
+      const galY = tier === 0 ? 1.45 : -1.45;
       const galaxyPos = new THREE.Vector3(
         Math.cos(galAngle) * galRadius,
         galY,
@@ -887,7 +890,7 @@ export class ChristmasScene {
         galAngle,
         phase: i * 0.75,
         currentPos: treePos.clone(),
-        currentScale: 0.34,
+        currentScale: 0.001,
       });
     }
   }
@@ -1128,7 +1131,7 @@ export class ChristmasScene {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
 
-    this.worldPivot.position.y = this.isPortrait ? 0.25 : -0.35;
+    this.worldPivot.position.y = this.isPortrait ? 0.25 : 0.0;
     this.targetDistance = this._getDefaultDistance(this.mode);
 
     const ratio = Math.min(window.devicePixelRatio, 2);
@@ -1176,7 +1179,8 @@ export class ChristmasScene {
             this.treeCoreLight.intensity = 15.0;
             this._triggerShockwave({
               y: 0.25,
-              maxScale: 21,
+              vertical: true,
+              maxScale: 15,
               colorA: '#fff2c2',
               colorB: '#5ef2be',
               duration: 0.9,
@@ -1299,11 +1303,11 @@ export class ChristmasScene {
     this.floorRing.rotation.y = -elapsed * 0.12;
 
     // Update crowning star topper (flares brilliantly on supernova & tree ignition!)
-    this.starGroup.position.y = THREE.MathUtils.lerp(5.95, 7.6, clampedMorph) + Math.sin(elapsed * 2.0) * 0.1;
+    this.starGroup.position.y = THREE.MathUtils.lerp(5.95, 4.4, clampedMorph) + Math.sin(elapsed * 2.0) * 0.1;
     this.starMesh.rotation.y = elapsed * (0.9 + Math.abs(burstAmount) * 3.5);
     const starPulse = 1 + Math.sin(elapsed * 3.2) * 0.06 + starNovaBoost * 0.65;
-    this.starMesh.scale.setScalar(starPulse * (1 - clampedMorph * 0.15));
-    this.starHalo.scale.setScalar((2.3 + Math.sin(elapsed * 2.6) * 0.25 + starNovaBoost * 3.4) * (1 - clampedMorph * 0.25));
+    this.starMesh.scale.setScalar(starPulse * (1 - clampedMorph * 0.5));
+    this.starHalo.scale.setScalar((2.3 + Math.sin(elapsed * 2.6) * 0.25 + starNovaBoost * 3.4) * (1 - clampedMorph * 0.5));
 
     // Update instanced metallic ornaments (swirl dynamically with burstAmount!)
     const tempPos = new THREE.Vector3();
@@ -1371,7 +1375,8 @@ export class ChristmasScene {
         }
 
         targetPos.y += Math.sin(elapsed * 1.15 + card.phase) * (0.06 + clampedMorph * 0.22);
-        targetScale = THREE.MathUtils.lerp(0.34, 1.02, cardT) * (1 + flightArc * 0.16);
+        // Photos hide inside the tree and burst out as the reveal (no edge-on slivers in tree mode)
+        targetScale = Math.pow(cardT, 0.7) * (1 + flightArc * 0.16);
         if (this.focusedCardIndex !== -1) {
           targetScale *= 0.8;
         }
@@ -1381,7 +1386,8 @@ export class ChristmasScene {
       card.currentScale = THREE.MathUtils.lerp(card.currentScale, targetScale, 1 - Math.exp(-dt * 8.0));
 
       card.group.position.copy(card.currentPos);
-      card.group.scale.setScalar(card.currentScale);
+      card.group.scale.setScalar(Math.max(0.001, card.currentScale));
+      card.group.visible = card.currentScale > 0.02;
 
       if (isFocused) {
         card.group.lookAt(this.camera.position);
